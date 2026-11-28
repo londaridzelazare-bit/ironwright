@@ -158,6 +158,14 @@ button:disabled{opacity:.45;cursor:default}
 .cta:disabled{background:rgba(255,255,255,.1);color:var(--muted)}
 
 .credits{display:none}
+#challenge{display:flex;align-items:center;justify-content:center}
+#challenge::before{content:"";position:fixed;inset:0;background:rgba(9,12,16,.45);pointer-events:none}
+#chImg{width:100%;max-width:340px;aspect-ratio:4/3;object-fit:contain;border-radius:10px;background:linear-gradient(180deg,rgba(120,170,235,.35),rgba(120,170,235,.08))}
+#share{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);transform:translateX(-50%);width:min(560px,calc(100% - 32px));padding:14px;z-index:30;display:flex;flex-direction:column;gap:10px}
+#share p{font-size:13px;color:#cdd0cf}
+#shareLink{width:100%;background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:9px;padding:9px 10px;font:400 12px var(--mono)}
+#share .btnrow{margin-top:0}
+.rcard .ract{flex-wrap:wrap}
 .btnrow.big .cta{font-size:17px;padding:15px 30px}
 .btnrow.big button{font-size:15px;padding:13px 20px;font-weight:600}
 .fold{padding:0}
@@ -207,6 +215,11 @@ button:disabled{opacity:.45;cursor:default}
 
 <canvas id="gl"></canvas>
 <div id="vig"></div>
+<div id="share" class="glass" hidden>
+  <p id="shareMsg">Challenge link</p>
+  <input id="shareLink" readonly aria-label="Challenge link">
+  <div class="btnrow"><button class="cta sm" id="shareCopy">Copy</button><button id="shareClose">Close</button></div>
+</div>
 <div id="audio" class="glass" hidden>
   <label class="mute"><input type="checkbox" id="auMute"> Mute all</label>
   <label>Master<input type="range" id="au_master" min="0" max="100"></label>
@@ -243,6 +256,17 @@ button:disabled{opacity:.45;cursor:default}
         </div>
       </details>
       <p class="menu-foot">Every part is unlocked. Build __BUILD__.</p>
+    </div>
+  </section>
+
+  <section id="challenge" class="screen" hidden>
+    <div class="card glass">
+      <p class="eyebrow">Challenge</p>
+      <h2 id="chTitle">A friend dares you</h2>
+      <img id="chImg" alt="">
+      <p class="num" id="chStats"></p>
+      <p>Pick one of your machines or build a new one. Theirs is driven by the AI, so you can take it on whenever you like.</p>
+      <div class="btnrow"><button class="cta" id="chAccept">Accept</button><button id="chDecline">Not now</button></div>
     </div>
   </section>
 
@@ -344,6 +368,7 @@ button:disabled{opacity:.45;cursor:default}
       <div class="btnrow">
         <button class="cta" id="btnRematch">Rematch</button>
         <button id="btnRebuild">Change machines</button>
+        <button id="btnChallenge">Challenge a friend</button>
         <button id="btnMenu">New match</button>
       </div>
     </div>

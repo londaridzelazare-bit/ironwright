@@ -158,6 +158,14 @@ button:disabled{opacity:.45;cursor:default}
 .cta:disabled{background:rgba(255,255,255,.1);color:var(--muted)}
 
 .credits{display:none}
+#challenge{display:flex;align-items:center;justify-content:center}
+#challenge::before{content:"";position:fixed;inset:0;background:rgba(9,12,16,.45);pointer-events:none}
+#chImg{width:100%;max-width:340px;aspect-ratio:4/3;object-fit:contain;border-radius:10px;background:linear-gradient(180deg,rgba(120,170,235,.35),rgba(120,170,235,.08))}
+#share{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);transform:translateX(-50%);width:min(560px,calc(100% - 32px));padding:14px;z-index:30;display:flex;flex-direction:column;gap:10px}
+#share p{font-size:13px;color:#cdd0cf}
+#shareLink{width:100%;background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:9px;padding:9px 10px;font:400 12px var(--mono)}
+#share .btnrow{margin-top:0}
+.rcard .ract{flex-wrap:wrap}
 .btnrow.big .cta{font-size:17px;padding:15px 30px}
 .btnrow.big button{font-size:15px;padding:13px 20px;font-weight:600}
 .fold{padding:0}
@@ -207,6 +215,11 @@ button:disabled{opacity:.45;cursor:default}
 
 <canvas id="gl"></canvas>
 <div id="vig"></div>
+<div id="share" class="glass" hidden>
+  <p id="shareMsg">Challenge link</p>
+  <input id="shareLink" readonly aria-label="Challenge link">
+  <div class="btnrow"><button class="cta sm" id="shareCopy">Copy</button><button id="shareClose">Close</button></div>
+</div>
 <div id="audio" class="glass" hidden>
   <label class="mute"><input type="checkbox" id="auMute"> Mute all</label>
   <label>Master<input type="range" id="au_master" min="0" max="100"></label>
@@ -242,7 +255,18 @@ button:disabled{opacity:.45;cursor:default}
           <p class="menu-foot" id="netMsg">Host a room, then send friends the invite link. Everyone picks or builds a machine on their own screen.</p>
         </div>
       </details>
-      <p class="menu-foot">Every part is unlocked. Build 2026-11-28 15:03 UTC.</p>
+      <p class="menu-foot">Every part is unlocked. Build 2026-11-28 15:11 UTC.</p>
+    </div>
+  </section>
+
+  <section id="challenge" class="screen" hidden>
+    <div class="card glass">
+      <p class="eyebrow">Challenge</p>
+      <h2 id="chTitle">A friend dares you</h2>
+      <img id="chImg" alt="">
+      <p class="num" id="chStats"></p>
+      <p>Pick one of your machines or build a new one. Theirs is driven by the AI, so you can take it on whenever you like.</p>
+      <div class="btnrow"><button class="cta" id="chAccept">Accept</button><button id="chDecline">Not now</button></div>
     </div>
   </section>
 
@@ -344,6 +368,7 @@ button:disabled{opacity:.45;cursor:default}
       <div class="btnrow">
         <button class="cta" id="btnRematch">Rematch</button>
         <button id="btnRebuild">Change machines</button>
+        <button id="btnChallenge">Challenge a friend</button>
         <button id="btnMenu">New match</button>
       </div>
     </div>
@@ -1960,13 +1985,76 @@ function renderHangar() {
       if (del.classList.contains('warn')) { Save.data.robots.splice(i, 1); Save.store(); Sfx.play('remove'); renderHangar(); return; }
       del.classList.add('warn'); del.textContent = 'Really remove?'; setTimeout(() => { del.classList.remove('warn'); del.textContent = 'Remove'; }, 2600);
     };
-    row.append(use, del); card.append(img, mk('b', '', d.name), mk('small', '', `${d.parts.length} parts · ${S.mass.toFixed(0)} t · ${mobilityName(S, d.parts)} · ${Math.round(S.dps)} dmg/s`), row); grid.append(card);
+    if (pickMode) row.append(use, del); else { const ch = mk('button', '', 'Challenge'); ch.onclick = () => shareChallenge(d); row.append(use, ch, del); }
+    card.append(img, mk('b', '', d.name), mk('small', '', `${d.parts.length} parts · ${S.mass.toFixed(0)} t · ${mobilityName(S, d.parts)} · ${Math.round(S.dps)} dmg/s`), row); grid.append(card);
   });
 }
 function openGarage() {
   openHangar({ mode: 'garage', eyebrow: 'Garage', title: 'Your machines', backLabel: 'Back to menu', onBack: toMenu,
     onPick: (d, i) => { setState('build'); Show.group.visible = false; builderOpen({ name: 'Garage', human: true, design: d, free: true, editIndex: i, then: openGarage }, 0); },
     onNew: () => { setState('build'); Show.group.visible = false; builderOpen({ name: 'Garage', human: true, design: null, free: true, then: openGarage }, 0); } });
+}
+
+// ---- d8_challenge.js ----
+// Challenge links: a whole machine packed into the link itself. Whoever opens it fights that machine, run by the AI,
+// whenever they like. Nothing is stored on a server and nobody has to be online at the same time.
+const SITE = 'https://londaridzelazare-bit.github.io/ironwright/';
+// Append only. Links store a part as its position in this list, so reordering would scramble every link already sent.
+const TYPE_IDS = ['core', 'frame', 'armor', 'strut', 'wheel', 'tread', 'hover', 'rotor', 'jet', 'wing', 'leg', 'tentacle', 'gun', 'cannon', 'mortar', 'missile', 'laser', 'flamer', 'saw', 'spike',
+  'arc', 'well', 'shield', 'piston', 'cutter', 'mag', 'flip', 'emp', 'mine', 'tesla', 'rail', 'cryo', 'napalm', 'orb', 'blink', 'repulse', 'overdrive', 'repair'];
+// Format 1: "1" + paint + trim + doctrine (one base-36 digit each), then five digits per part (two for the type, three for cell and facing), then ~name~sender.
+function encodeDesign(d, from) {
+  const b = n => n.toString(36), ix = (a, f) => Math.max(0, a.findIndex(f));
+  let s = '1' + b(ix(PAINTS, p => p[1] === d.paint)) + b(ix(Object.keys(TRIMS), k => k === d.trim)) + b(ix(DOCTRINES, x => x[0] === d.doctrine));
+  for (const p of d.parts) { const ti = TYPE_IDS.indexOf(p.t); if (p.t === 'core' || ti < 0) continue; s += b(ti).padStart(2, '0') + b((((p.x + 4) * 8 + p.y) * 9 + (p.z + 4)) * 6 + p.d).padStart(3, '0'); }
+  return s + '~' + encodeURIComponent(d.name) + '~' + encodeURIComponent(from || '');
+}
+function decodeDesign(str) {
+  try {
+    const [body, nm, fr] = String(str).split('~'), n = c => parseInt(c, 36); if (!body || body[0] !== '1' || body.length > 4 + 5 * 140) return null;
+    const d = { name: decodeURIComponent(nm || ''), paint: (PAINTS[n(body[1])] || PAINTS[0])[1], trim: Object.keys(TRIMS)[n(body[2])] || 'brass', doctrine: (DOCTRINES[n(body[3])] || DOCTRINES[0])[0], parts: [{ t: 'core', x: 0, y: 1, z: 0, d: 4 }] };
+    for (let i = 4; i + 5 <= body.length; i += 5) {
+      const t = TYPE_IDS[n(body.slice(i, i + 2))]; let v = n(body.slice(i + 2, i + 5)); if (!t || !(v >= 0)) continue;
+      const dir = v % 6; v = (v - dir) / 6; const z = v % 9; v = (v - z) / 9; const y = v % 8, x = (v - y) / 8; d.parts.push({ t, x: x - 4, y, z: z - 4, d: dir });
+    }
+    const sender = decodeURIComponent(fr || '').trim();
+    return { design: sanitizeDesign(d, 1e9), from: sender ? cleanName(sender) : '' };   // everything in a link is untrusted: it goes through the same checks as an online opponent's machine
+  } catch (e) { return null; }
+}
+function challengeLink(d) {
+  const here = /github\.io$|^localhost$|^127\./.test(location.hostname) ? location.origin + location.pathname.replace(/[^/]*$/, '') : SITE;
+  return here + '#ch' + encodeDesign(d, Save.data.name);
+}
+function shareChallenge(d) {
+  const link = challengeLink(d), box = $('#share'), msg = $('#shareMsg'), base = `Challenge link for ${d.name}. Send it to a friend: they pick or build a machine and fight yours.`;
+  $('#shareLink').value = link; box.hidden = false; msg.textContent = base; Sfx.play('tick');
+  const copied = () => { msg.textContent = 'Copied. ' + base; };
+  try { navigator.clipboard.writeText(link).then(copied, () => $('#shareLink').select()); } catch (e) { $('#shareLink').select(); }
+}
+function showChallenge(c) {
+  Game.challenge = c; const d = c.design, S = computeStats(d.parts, d.doctrine), who = c.from || 'A friend';
+  battleClear(); if (Builder.on) builderClose(); setState('challenge'); plinth.visible = true; Show.group.visible = false;
+  $('#chTitle').textContent = `${who} dares you to beat ${d.name}`;
+  $('#chImg').src = designThumb(d);
+  $('#chStats').textContent = `${d.parts.length} parts · ${S.mass.toFixed(0)} t · ${mobilityName(S, d.parts)} · ${Math.round(S.dps)} dmg/s`;
+}
+function acceptChallenge() {
+  const c = Game.challenge; if (!c) return; Sfx.init(); Sfx.play('go'); netClose();
+  Game.players = [{ name: Save.data.name || 'You', human: true, design: null }, { name: c.from || 'Challenger', human: false, fixed: true, design: JSON.parse(JSON.stringify(c.design)) }];
+  Game.turn = -1; nextTurn();
+}
+// A challenge arrives in the address: read it once, then clear it so a reload does not ask again.
+function checkChallenge() {
+  const h = location.hash || ''; if (!h.startsWith('#ch1')) return false;
+  const c = decodeDesign(h.slice(3)); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+  if (!c) return false; showChallenge(c); return true;
+}
+function initChallengeUI() {
+  $('#chAccept').onclick = acceptChallenge; $('#chDecline').onclick = () => { Game.challenge = null; toMenu(); };
+  $('#shareClose').onclick = () => { $('#share').hidden = true; };
+  $('#shareCopy').onclick = () => { const el = $('#shareLink'); el.select(); try { navigator.clipboard.writeText(el.value).then(() => { $('#shareCopy').textContent = 'Copied'; setTimeout(() => { $('#shareCopy').textContent = 'Copy'; }, 1500); }, () => {}); } catch (e) {} };
+  $('#btnChallenge').onclick = () => { const r = Battle.robots.find(r => r.local && r.human); if (r) shareChallenge(r.design); };
+  addEventListener('hashchange', checkChallenge);
 }
 
 // ---- d_battle.js ----
@@ -2551,10 +2639,10 @@ function initMenu() {
 }
 // Start game: each human contender picks a saved machine or builds a new one; AI contenders get a fresh design.
 function nextTurn() {
-  Game.turn++; while (Game.turn < Game.n && !Game.players[Game.turn].human) Game.turn++;
-  if (Game.turn >= Game.n) {
+  const N = Game.players.length; Game.turn++; while (Game.turn < N && !Game.players[Game.turn].human) Game.turn++;
+  if (Game.turn >= N) {
     const used = Game.players.filter(p => p.human && p.design).map(p => p.design.paint);
-    for (const p of Game.players) if (!p.human) { p.design = aiDesign(Game.budget, used); used.push(p.design.paint); }
+    for (const p of Game.players) if (!p.human && !p.fixed) { p.design = aiDesign(Game.budget, used); used.push(p.design.paint); }   // a challenger's machine is fixed: the AI only drives it
     const seen = {}; for (const p of Game.players) { const k = p.design.name; seen[k] = (seen[k] || 0) + 1; if (seen[k] > 1) p.design.name = k + ' ' + 'I'.repeat(seen[k]); }
     startBattle(); return;
   }
@@ -2590,6 +2678,7 @@ function showResults() {
   }).join('');
   $('#btnRematch').hidden = $('#btnRebuild').hidden = online && !host; $('#resWait').hidden = !(online && !host);
   $('#btnMenu').textContent = online ? 'Leave the room' : 'New match';
+  $('#btnChallenge').hidden = online || !Battle.robots.some(r => r.local && r.human);
   setState('results');
 }
 
@@ -2645,7 +2734,7 @@ function frame(now) {
   renderer.render(scene, camera);
 }
 function boot() {
-  Save.load(); seedRobots(); initScene(); buildArena('ground'); initBuilderUI(); initMenu(); initNetUI(); initAudioUI(); initInput(); toMenu();
+  Save.load(); seedRobots(); initScene(); buildArena('ground'); initBuilderUI(); initMenu(); initNetUI(); initAudioUI(); initChallengeUI(); initInput(); toMenu(); checkChallenge();
   cam.tgt.copy(cam.gtgt); cam.dist = cam.gdist; cam.th = cam.gth; cam.ph = cam.gph;
   requestAnimationFrame(frame);
 }

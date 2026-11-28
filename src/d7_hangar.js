@@ -40,7 +40,8 @@ function renderHangar() {
       if (del.classList.contains('warn')) { Save.data.robots.splice(i, 1); Save.store(); Sfx.play('remove'); renderHangar(); return; }
       del.classList.add('warn'); del.textContent = 'Really remove?'; setTimeout(() => { del.classList.remove('warn'); del.textContent = 'Remove'; }, 2600);
     };
-    row.append(use, del); card.append(img, mk('b', '', d.name), mk('small', '', `${d.parts.length} parts · ${S.mass.toFixed(0)} t · ${mobilityName(S, d.parts)} · ${Math.round(S.dps)} dmg/s`), row); grid.append(card);
+    if (pickMode) row.append(use, del); else { const ch = mk('button', '', 'Challenge'); ch.onclick = () => shareChallenge(d); row.append(use, ch, del); }
+    card.append(img, mk('b', '', d.name), mk('small', '', `${d.parts.length} parts · ${S.mass.toFixed(0)} t · ${mobilityName(S, d.parts)} · ${Math.round(S.dps)} dmg/s`), row); grid.append(card);
   });
 }
 function openGarage() {

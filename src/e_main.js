@@ -56,10 +56,10 @@ function initMenu() {
 }
 // Start game: each human contender picks a saved machine or builds a new one; AI contenders get a fresh design.
 function nextTurn() {
-  Game.turn++; while (Game.turn < Game.n && !Game.players[Game.turn].human) Game.turn++;
-  if (Game.turn >= Game.n) {
+  const N = Game.players.length; Game.turn++; while (Game.turn < N && !Game.players[Game.turn].human) Game.turn++;
+  if (Game.turn >= N) {
     const used = Game.players.filter(p => p.human && p.design).map(p => p.design.paint);
-    for (const p of Game.players) if (!p.human) { p.design = aiDesign(Game.budget, used); used.push(p.design.paint); }
+    for (const p of Game.players) if (!p.human && !p.fixed) { p.design = aiDesign(Game.budget, used); used.push(p.design.paint); }   // a challenger's machine is fixed: the AI only drives it
     const seen = {}; for (const p of Game.players) { const k = p.design.name; seen[k] = (seen[k] || 0) + 1; if (seen[k] > 1) p.design.name = k + ' ' + 'I'.repeat(seen[k]); }
     startBattle(); return;
   }
@@ -95,6 +95,7 @@ function showResults() {
   }).join('');
   $('#btnRematch').hidden = $('#btnRebuild').hidden = online && !host; $('#resWait').hidden = !(online && !host);
   $('#btnMenu').textContent = online ? 'Leave the room' : 'New match';
+  $('#btnChallenge').hidden = online || !Battle.robots.some(r => r.local && r.human);
   setState('results');
 }
 
@@ -150,7 +151,7 @@ function frame(now) {
   renderer.render(scene, camera);
 }
 function boot() {
-  Save.load(); seedRobots(); initScene(); buildArena('ground'); initBuilderUI(); initMenu(); initNetUI(); initAudioUI(); initInput(); toMenu();
+  Save.load(); seedRobots(); initScene(); buildArena('ground'); initBuilderUI(); initMenu(); initNetUI(); initAudioUI(); initChallengeUI(); initInput(); toMenu(); checkChallenge();
   cam.tgt.copy(cam.gtgt); cam.dist = cam.gdist; cam.th = cam.gth; cam.ph = cam.gph;
   requestAnimationFrame(frame);
 }
