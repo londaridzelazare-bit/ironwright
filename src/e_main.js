@@ -1,6 +1,6 @@
 // Match flow, menu, piloting input and the frame loop.
 const INF = 1e9, fmtBudget = b => b >= 1e8 ? '∞' : (+b).toLocaleString('en-US');
-const Game = { state: 'menu', mode: 'local', arena: 'random', arenaNow: 'ground', sandbox: true, n: 2, buildTime: 180, budget: 1e9, pilot: !matchMedia('(pointer: coarse)').matches, players: [], turn: -1,
+const Game = { state: 'menu', mode: 'local', arena: 'ground', arenaNow: 'ground', sandbox: true, n: 2, buildTime: 180, budget: 1e9, pilot: !matchMedia('(pointer: coarse)').matches, players: [], turn: -1,
   slots: [{ name: 'Player One', human: true }, { name: 'Player Two', human: false }, { name: 'Player Three', human: false }] };
 const Show = { group: new T.Group(), spin: [] };
 
@@ -20,7 +20,7 @@ function showcase() {
 }
 function toMenu() {
   battleClear(); builderClose(); setState('menu'); plinth.visible = true; showcase();
-  cam.gtgt.set(0, 2.6, 0); cam.gdist = 22; cam.zoom = 1; cam.gth = .55; cam.gph = 1.27;
+  cam.gtgt.set(0, 2.6, 0); cam.gdist = 20; cam.zoom = 1; cam.gth = 2.5; cam.gph = 1.36;
 }
 
 // ---------- menu ----------
@@ -84,7 +84,7 @@ function startBattleWith(entries) {
   const mine = Battle.robots.filter(r => r.local && r.pilot), online = Game.mode === 'online';
   Battle.chase = mine.length === 1 ? mine[0] : null;
   $('#btHint').textContent = !mine.length ? '' : mine.length === 1 ? 'W A S D drive · Space fire · Shift power · F grab · R C reel · Q E altitude' : 'Player one: W A S D + Space · Player two: arrows + Enter' + (mine.length > 2 ? ' · Player three: I J K L + H' : '');
-  cam.gph = Battle.chase ? 1.22 : 1.16; cam.zoom = 1; cam.gth = .4; Battle.speed = 1; $('#btnSpeed').textContent = 'Speed 1×'; $('#btnSpeed').hidden = online;
+  cam.gph = Battle.chase ? 1.36 : 1.27; cam.zoom = 1; cam.gth = .4; Battle.speed = 1; $('#btnSpeed').textContent = 'Speed 1×'; $('#btnSpeed').hidden = online;
 }
 function showResults() {
   const w = Battle.winner, online = Game.mode === 'online', host = Net.role === 'host';
@@ -148,11 +148,12 @@ function frame(now) {
   }
   debrisTick(sdt); PA.update(sdt); PS.update(sdt);
   flash.intensity *= Math.exp(-9 * dt); if (flash.intensity < .05) flash.intensity = 0;
+  SKY[0].uniforms.time.value = now * .001;   // clouds drift
   cameraTick(dt); aimSun(cam.tgt, Battle.on ? clamp(cam.dist * .5, 16, 46) : 13);
   renderer.render(scene, camera);
 }
 function boot() {
-  Save.load(); initScene(); initBuilderUI(); initMenu(); initNetUI(); initAudioUI(); initInput(); toMenu();
+  Save.load(); initScene(); buildArena('ground'); initBuilderUI(); initMenu(); initNetUI(); initAudioUI(); initInput(); toMenu();
   cam.tgt.copy(cam.gtgt); cam.dist = cam.gdist; cam.th = cam.gth; cam.ph = cam.gph;
   requestAnimationFrame(frame);
 }

@@ -17,7 +17,7 @@ const MIRROR = [1, 0, 2, 3, 4, 5];
 const ZV = V(0, 0, 1), QI = new T.Quaternion();
 const cellKey = (x, y, z) => x + ',' + y + ',' + z;
 const RA = 34;                                   // arena radius, metres
-const SUN_DIR = V(-.62, .44, .5).normalize();
+const SUN_DIR = V(-.62, .22, .5).normalize();   // a low, warm sun: about 15 degrees up
 
 // ---------- textures ----------
 const TEX = {};
@@ -118,18 +118,36 @@ let renderer, scene, camera, sun, hemi, plinth, flash, canvas, PA, PS;
 const SKY = [], Stage = {};
 function skyMaterial() {
   const m = new T.ShaderMaterial({
-    side: T.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: SUN_DIR }, dim: { value: 1 }, hor: { value: V(1, .76, .52) }, mid: { value: V(.5, .63, .8) }, zen: { value: V(.13, .24, .46) }, low: { value: V(.42, .38, .35) } },
+    side: T.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: SUN_DIR }, dim: { value: 1 }, time: { value: 0 }, hor: { value: V(1, .76, .52) }, mid: { value: V(.5, .63, .8) }, zen: { value: V(.13, .24, .46) }, low: { value: V(.42, .38, .35) } },
     vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `varying vec3 d;uniform vec3 sun,hor,mid,zen,low;uniform float dim;
+    fragmentShader: `varying vec3 d;uniform vec3 sun,low;uniform float dim,time;
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
       float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*noise(p);p=p*2.03+7.;a*=.5;}return s;}
-      void main(){vec3 n=normalize(d);float h=n.y;
-      vec3 c=mix(hor,mid,smoothstep(0.,.26,h));c=mix(c,zen,smoothstep(.16,.95,h));
-      float s=max(dot(n,sun),0.);
-      if(h>0.){float cl=smoothstep(.46,.82,fbm(n.xz/(h+.14)*1.15+vec2(3.,1.)))*smoothstep(0.,.1,h);vec3 cc=mix(vec3(1.,.84,.68),vec3(.80,.83,.90),smoothstep(0.,.55,h))+vec3(1.,.55,.25)*pow(s,4.)*.5;c=mix(c,cc,cl*.72);}
-      c=mix(low,c,smoothstep(-.1,0.,h));
-      c+=vec3(1.,.70,.40)*(pow(s,5.)*.4+pow(s,120.)*2.4);
+      void main(){vec3 n=normalize(d);float h=max(n.y,0.),mu=max(dot(n,sun),0.),vis=1.;
+      // atmosphere: deep blue overhead, paler toward the horizon, warm where the low sun lights the haze
+      vec3 c=mix(vec3(.50,.66,.90),vec3(.07,.20,.52),pow(h,.5));
+      c=mix(c,vec3(1.,.56,.26),pow(1.-h,7.)*(.08+.62*mu*mu));
+      c+=vec3(1.,.58,.24)*(pow(mu,10.)*.22+pow(mu,60.)*.5);
+      if(n.y>.004){
+        // one cloud deck seen from below, plus thin high streaks
+        vec2 uv=n.xz/(n.y+.085)*.85+time*vec2(.006,.0025);
+        float f=fbm(uv*1.25),g=fbm(uv*3.3+5.),den=f+g*.28;
+        float cov=smoothstep(.56,.82,den)*(1.-pow(mu,10.)*.94);   // the clouds part around the sun
+        vec2 sd=normalize(sun.xz+vec2(1e-4))*.16;
+        float toward=fbm((uv+sd)*1.25)+fbm((uv+sd)*3.3+5.)*.28;
+        float lit=clamp((den-toward)*3.2+.58,0.,1.);                       // thinner toward the sun means this side catches the light
+        vec3 cc=mix(vec3(.50,.55,.66),vec3(1.,.94,.84),lit);                // blue-grey shadow side, warm white lit side
+        cc=mix(cc,vec3(1.,.64,.36),pow(1.-h,3.)*(.25+.45*mu));                       // clouds near the horizon take the sun's colour
+        cc+=vec3(1.,.60,.28)*pow(mu,6.)*.5*(1.-cov*.6);                    // silver lining around the sun
+        float wisp=smoothstep(.55,.92,fbm(uv*vec2(.55,2.4)+11.))*.22;
+        float fade=smoothstep(.0,.06,n.y);
+        c=mix(c,vec3(1.,.95,.90),wisp*fade*(1.-cov));
+        c=mix(c,cc,cov*fade*.94);
+        vis=1.-cov*fade*.9;                                                 // clouds dim the disc behind them
+      }
+      c+=(vec3(1.,.78,.48)*(smoothstep(.9989,.9996,mu)*30.+pow(mu,420.)*2.2)+vec3(1.,.55,.22)*pow(mu,110.)*.75)*vis;                 // the sun itself
+      c=mix(mix(low,vec3(.70,.72,.80),.65),c,smoothstep(-.05,.0,n.y));
       gl_FragColor=vec4(c*dim,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -142,14 +160,14 @@ function initScene() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
   renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
-  scene = new T.Scene(); scene.fog = new T.Fog(new T.Color().setRGB(.92, .72, .52), 70, 300);
-  camera = new T.PerspectiveCamera(36, 1, .3, 1500);
+  scene = new T.Scene(); scene.fog = new T.Fog(new T.Color().setRGB(.70, .72, .80), 80, 380);
+  camera = new T.PerspectiveCamera(46, 1, .3, 1500);
   initTextures(); initMaterials();
   scene.add(new T.Mesh(new T.SphereGeometry(900, 32, 16), skyMaterial()));
   const pm = new T.PMREMGenerator(renderer), es = new T.Scene(); es.add(new T.Mesh(new T.SphereGeometry(50, 32, 16), skyMaterial()));
   Stage.pm = pm; Stage.es = es; Stage.env = pm.fromScene(es, .03); scene.environment = Stage.env.texture;
 
-  sun = new T.DirectionalLight(0xffd9ac, 3.6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  sun = new T.DirectionalLight(0xffc98c, 4.2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.camera.near = 10; sun.shadow.camera.far = 220; sun.shadow.bias = -.0004; sun.shadow.normalBias = .05;
   hemi = new T.HemisphereLight(0xa8c2ec, 0x6a5847, .8); scene.add(sun, sun.target, hemi);
   flash = new T.PointLight(0xffb060, 0, 60, 2); scene.add(flash);
@@ -299,5 +317,5 @@ function cameraTick(dt) {
   cam.user = Math.max(0, cam.user - dt); cam.shake = Math.max(0, cam.shake - dt * 1.8);
   const s = Math.sin(cam.ph), q = cam.shake * cam.shake;
   camera.position.set(cam.tgt.x + cam.dist * s * Math.sin(cam.th) + rnd(-1, 1) * q, Math.max(.6, cam.tgt.y + cam.dist * Math.cos(cam.ph) + rnd(-1, 1) * q), cam.tgt.z + cam.dist * s * Math.cos(cam.th) + rnd(-1, 1) * q);
-  camera.lookAt(cam.tgt);
+  camera.lookAt(cam.tgt.x, cam.tgt.y + cam.dist * .11, cam.tgt.z);   // aim a little above the subject so the horizon and sky stay in frame
 }

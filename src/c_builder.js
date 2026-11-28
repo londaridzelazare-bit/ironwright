@@ -204,7 +204,7 @@ function builderOpen(player, idx) {
   Builder.undo = []; Builder.budget = Game.budget; Builder.time = Game.buildTime; Builder.lastEv = null;
   scene.add(Builder.group, Builder.gg); plinth.visible = true;
   $('#bWho').textContent = player.name; syncSheetControls(); rebuildPreview(); selectType(Builder.type); builderClock();
-  cam.gtgt.set(0, 2.8, 0); cam.gdist = 17.5 * Math.max(1, .95 / camera.aspect); cam.zoom = 1; cam.gth = .75; cam.gph = 1.12;
+  cam.gtgt.set(0, 2.8, 0); cam.gdist = 17.5 * Math.max(1, .95 / camera.aspect); cam.zoom = 1; cam.gth = .75; cam.gph = 1.24;
 }
 function builderClose() { Builder.on = false; scene.remove(Builder.group, Builder.gg); }
 function builderClock() { if (Builder.free) { const c = $('#bClock'); c.textContent = 'Garage'; c.classList.remove('low'); return 99; } const s = Math.max(0, Math.ceil(Builder.time)), c = $('#bClock'); c.textContent = (s / 60 | 0) + ':' + String(s % 60).padStart(2, '0'); c.classList.toggle('low', s <= 10); return s; }

@@ -501,13 +501,13 @@ function battleTick(dt) {
   const c = Battle.chase;
   if (c && c.alive) {
     // chase camera sits behind the machine you are driving
-    cam.gtgt.set(c.center.x, c.center.y + 1.6, c.center.z); cam.gdist = 13 + c.stats.radius * 2.4;
+    cam.gtgt.set(c.center.x, c.center.y + 1.6, c.center.z); cam.gdist = 11 + c.stats.radius * 2.1;
     if (cam.user <= 0) cam.gth = cam.th + angDiff(cam.th, c.yaw + PI);
   } else {
     let list = Battle.robots.filter(r => r.alive); if (!list.length) list = Battle.robots;
     _a.set(0, 0, 0); for (const r of list) _a.add(r.center); _a.divideScalar(list.length || 1);
     let spread = 0; for (const r of list) spread = Math.max(spread, r.center.distanceTo(_a) + r.stats.radius);
-    cam.gtgt.set(_a.x, Math.max(1.5, _a.y * .8 + .5), _a.z); cam.gdist = clamp((spread * 2.3 + 13) * Math.max(1, 1.25 / camera.aspect), 20, 110); if (cam.user <= 0) cam.gth += dt * .07;
+    cam.gtgt.set(_a.x, Math.max(1.5, _a.y * .8 + .5), _a.z); cam.gdist = clamp((spread * 1.9 + 11) * Math.max(1, 1.25 / camera.aspect), 16, 95); if (cam.user <= 0) cam.gth += dt * .07;
   }
   Battle.cardT -= dt;
   if (Battle.cardT <= 0) {

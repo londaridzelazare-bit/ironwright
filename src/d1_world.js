@@ -4,11 +4,13 @@ const World = { kind: 'ground', boxes: [], vents: [], group: null };
 // Arenas are empty stages: the same flat ring every time, dressed as a different place.
 const ARENAS = [['random', 'Shuffle'], ['ground', 'Proving Ground'], ['meadow', 'Wild Meadow'], ['stone', 'Stone Ring'], ['sky', 'Sky Deck']];
 const THEMES = {
-  ground: { hor: [1, .76, .52], mid: [.5, .63, .8], zen: [.13, .24, .46], low: [.42, .38, .35], fog: [.92, .72, .52], far: 300, sun: [0xffd9ac, 3.6], hemi: [0xa8c2ec, 0x6a5847, .8], outer: 0x8c8274, rough: .66, edge: true },
-  meadow: { hor: [.80, .90, .98], mid: [.38, .62, .95], zen: [.10, .32, .78], low: [.36, .46, .28], fog: [.74, .86, .92], far: 340, sun: [0xfff1d2, 3.2], hemi: [0xbfe0ff, 0x4f6a33, .8], outer: 0x4f7232, rough: .95 },
-  stone: { hor: [.66, .68, .70], mid: [.45, .50, .56], zen: [.24, .29, .36], low: [.25, .25, .26], fog: [.58, .61, .64], far: 220, sun: [0xdfe6f0, 2.3], hemi: [0xb9c4d2, 0x4c4a47, 1.1], outer: 0x4a4b4e, rough: .85 },
-  sky: { hor: [.86, .93, 1], mid: [.30, .55, .98], zen: [.05, .18, .62], low: [.93, .96, 1], fog: [.9, .95, 1], far: 420, sun: [0xfff8ea, 2.9], hemi: [0xcfe6ff, 0xbfd6f2, .8], outer: null, rough: .45 },
+  ground: { low: [.60, .56, .52], outer: 0x8a8378, rough: .66, ground: [0xa8c0e6, 0x6e5f50] },
+  meadow: { low: [.42, .50, .32], outer: 0x55783a, rough: .95, ground: [0xb4d0f0, 0x4f6a33] },
+  stone: { low: [.44, .44, .45], outer: 0x55565a, rough: .85, ground: [0xb0c2dc, 0x55524e] },
+  sky: { low: [.95, .93, .90], outer: null, rough: .45, ground: [0xc8dcf6, 0xd8cfc4] },
 };
+// Every arena shares the same sky and the same warm, low sun; only the ground underfoot changes.
+const LIGHT = { fog: [.70, .72, .80], far: 380, sun: [0xffc98c, 4.2], hemi: .85 };
 const setArena = a => { Game.arena = ARENAS.some(x => x[0] === a) ? a : 'ground'; };
 const rollArena = () => Game.arena === 'random' ? pick(Object.keys(THEMES)) : Game.arena;
 function arenaTex(kind) {
@@ -38,12 +40,12 @@ function arenaTex(kind) {
 function buildArena(kind) {
   if (!has(THEMES, kind)) kind = 'ground'; const t = THEMES[kind];
   if (World.group) scene.remove(World.group); World.group = new T.Group(); scene.add(World.group); World.boxes = []; World.vents = []; World.kind = kind;
-  for (const m of SKY) { const u = m.uniforms; u.hor.value.fromArray(t.hor); u.mid.value.fromArray(t.mid); u.zen.value.fromArray(t.zen); u.low.value.fromArray(t.low); }
-  scene.fog.color.setRGB(t.fog[0], t.fog[1], t.fog[2]); scene.fog.far = t.far;
-  sun.color.set(t.sun[0]); sun.intensity = t.sun[1]; hemi.color.set(t.hemi[0]); hemi.groundColor.set(t.hemi[1]); hemi.intensity = t.hemi[2];
+  for (const m of SKY) m.uniforms.low.value.fromArray(t.low);
+  scene.fog.color.setRGB(LIGHT.fog[0], LIGHT.fog[1], LIGHT.fog[2]); scene.fog.far = LIGHT.far;
+  sun.color.set(LIGHT.sun[0]); sun.intensity = LIGHT.sun[1]; hemi.color.set(t.ground[0]); hemi.groundColor.set(t.ground[1]); hemi.intensity = LIGHT.hemi;
   const gm = Stage.ground.material; gm.map = arenaTex(kind); gm.roughness = t.rough; gm.needsUpdate = true;
   Stage.outer.visible = t.outer !== null; if (t.outer !== null) Stage.outer.material.color.set(t.outer);
-  for (const m of Stage.edge) m.visible = !!t.edge;
+  for (const m of Stage.edge) m.visible = false;   // no wall, no pylons: ground, sky and players only
   const old = Stage.env; Stage.env = Stage.pm.fromScene(Stage.es, .03); scene.environment = Stage.env.texture; if (old) old.dispose();   // reflections follow the new sky
   if (kind === 'sky') {   // the deck floats: a rim under the disc and a floor of cloud far below
     const rim = new T.Mesh(new T.CylinderGeometry(RA + 3, RA - 5, 7, 72, 1, true), new T.MeshStandardMaterial({ color: 0xc9ced6, roughness: .6, metalness: .1 })); rim.position.y = -3.52; World.group.add(rim);
