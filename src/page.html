@@ -1,0 +1,317 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ironwright</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: full-bleed 3D stage; glass instrument panels docked to the edges; one brass accent, team paint does the rest. */
+:root{
+  --ink:#0e1217; --panel:rgba(17,22,29,.74); --panel-hi:rgba(34,42,53,.8); --line:rgba(236,230,216,.13);
+  --text:#ece6d8; --muted:#9aa4af; --brass:#d2ab63; --brass-ink:#1b1508; --danger:#e8604a; --ok:#86cfa1;
+  --display:'Instrument Serif','Iowan Old Style',Georgia,serif;
+  --ui:'Manrope',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --mono:'JetBrains Mono',ui-monospace,Consolas,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--ink);color:var(--text);font:500 14px/1.45 var(--ui);overflow:hidden;-webkit-font-smoothing:antialiased}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,rgba(8,10,14,0) 52%,rgba(8,10,14,.44) 100%)}
+#ui{position:fixed;inset:0;display:grid;pointer-events:none;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-block:calc(env(safe-area-inset-top,0px) + 14px) calc(env(safe-area-inset-bottom,0px) + 14px)}
+.screen{grid-area:1/1;position:relative;min-width:0;min-height:0}
+.screen>*{pointer-events:auto}
+h1,h2,h3,p{margin:0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--panel-hi);border-radius:9px;padding:8px 12px;transition:background .15s,border-color .15s,transform .1s}
+button:hover{border-color:rgba(236,230,216,.32)}
+button:active{transform:translateY(1px)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.cta{background:var(--brass);color:var(--brass-ink);border-color:transparent;font-weight:700;padding:13px 22px;border-radius:11px;letter-spacing:.01em}
+.cta:hover{background:#e2bd77;border-color:transparent}
+.cta.sm{padding:9px 16px}
+.glass{background:var(--panel);border:1px solid var(--line);border-radius:14px;backdrop-filter:blur(16px) saturate(1.25);-webkit-backdrop-filter:blur(16px) saturate(1.25)}
+.eyebrow{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--brass);font-weight:700}
+.seg{display:inline-flex;background:rgba(0,0,0,.28);border:1px solid var(--line);border-radius:10px;padding:3px;gap:2px;flex-wrap:wrap}
+.seg button{border:0;background:transparent;padding:6px 11px;border-radius:7px;color:var(--muted);font-weight:600;font-size:13px}
+.seg button.on{background:var(--text);color:#12161c}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35),0 0 0 3px rgba(255,255,255,.06);flex:none}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+/* ---------- menu ---------- */
+#menu{display:flex;align-items:center}
+#menu::before{content:"";position:fixed;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(10,13,18,.86) 0,rgba(10,13,18,.55) 34%,rgba(10,13,18,0) 62%)}
+.menu-col{position:relative;width:min(470px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:18px;padding:6px 2px}
+.menu-col h1{font:400 clamp(58px,9vw,104px)/.86 var(--display);font-style:italic;letter-spacing:-.02em;text-wrap:balance}
+.lede{color:#cdd0cf;font-size:15.5px;max-width:42ch}
+.setup{display:flex;flex-direction:column;gap:12px;padding:16px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.row>label,.lbl{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:700}
+#slots{display:flex;flex-direction:column;gap:8px}
+.slot{display:flex;align-items:center;gap:10px}
+.slot input{flex:1;min-width:0;background:rgba(0,0,0,.28);border:1px solid var(--line);border-radius:9px;padding:8px 10px}
+.menu-foot{color:var(--muted);font-size:12.5px}
+
+/* ---------- pass ---------- */
+#pass,#results{display:flex;align-items:center;justify-content:center}
+#pass::before,#results::before{content:"";position:fixed;inset:0;background:rgba(9,12,16,.6);pointer-events:none}
+.card{position:relative;width:min(520px,100%);max-height:100%;overflow:auto;padding:28px;display:flex;flex-direction:column;gap:14px}
+.card h2{font:400 clamp(38px,6vw,58px)/.95 var(--display);font-style:italic;text-wrap:balance}
+.card p{color:#cdd0cf}
+.btnrow{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+
+/* ---------- build ---------- */
+.topbar{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px 8px 14px}
+.who{display:flex;align-items:center;gap:10px;min-width:0}
+.who b{font:400 24px/1 var(--display);font-style:italic;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who small{color:var(--muted);white-space:nowrap}
+.clock{font:600 24px/1 var(--mono);font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.clock.low{color:var(--danger);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.45}}
+.top-actions{display:flex;gap:8px;align-items:center}
+.panel{position:absolute;top:66px;bottom:74px;width:268px;display:flex;flex-direction:column;overflow:hidden}
+.panel.left{left:0}.panel.right{right:0}
+.panel h2{font:400 22px/1 var(--display);font-style:italic;padding:14px 14px 8px}
+.scroll{overflow:auto;min-height:0;flex:1;padding:0 12px 12px;scrollbar-width:thin}
+.cat{font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);font-weight:700;margin:12px 2px 6px}
+.cat:first-child{margin-top:2px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.part{padding:4px 4px 6px;display:flex;flex-direction:column;align-items:center;gap:1px;background:rgba(0,0,0,.22);border-radius:10px;min-width:0}
+.part img{width:100%;aspect-ratio:1;object-fit:contain;display:block}
+.part .pn{font-size:10.5px;line-height:1.15;text-align:center;font-weight:600;min-height:2.3em;display:flex;align-items:center}
+.part .pc{font:600 11px var(--mono);color:var(--brass)}
+.part.on{background:rgba(210,171,99,.16);border-color:var(--brass)}
+.part.poor{opacity:.42}
+#partInfo{border-top:1px solid var(--line);padding:10px 14px 12px;min-height:92px}
+#partInfo b{font-size:14px}
+#partInfo .spec{font:400 11.5px var(--mono);color:var(--brass);margin:2px 0 4px}
+#partInfo p{font-size:12.5px;color:#c4c8ca;line-height:1.35}
+#bName{width:100%;background:rgba(0,0,0,.28);border:1px solid var(--line);border-radius:9px;padding:8px 10px;font:400 20px/1.1 var(--display);font-style:italic}
+.meter-top{display:flex;justify-content:space-between;align-items:baseline;margin:12px 0 5px}
+.bar{height:7px;border-radius:4px;background:rgba(0,0,0,.4);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--brass);border-radius:4px;transition:width .2s}
+.stats{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;margin:12px 0 0}
+.stats dt{color:var(--muted);font-size:12.5px}
+.stats dd{margin:0;text-align:right;font:600 12.5px var(--mono);font-variant-numeric:tabular-nums}
+#sWarn{margin-top:10px;font-size:12.5px;color:var(--danger);min-height:1.4em}
+#sWarn.fine{color:var(--ok)}
+.sub{margin:14px 0 6px}
+#swatches{display:flex;flex-wrap:wrap;gap:7px}
+.sw{width:26px;height:26px;border-radius:50%;padding:0;border:2px solid transparent;box-shadow:inset 0 0 0 1px rgba(255,255,255,.3)}
+.sw.on{border-color:var(--text)}
+#bps{display:flex;flex-wrap:wrap;gap:6px}
+#bps button{font-size:12px;padding:5px 9px}
+.toolbar{position:absolute;left:50%;bottom:0;transform:translateX(-50%);display:flex;align-items:center;gap:6px;padding:8px;max-width:100%;flex-wrap:wrap;justify-content:center}
+.toolbar button{font-size:13px;font-weight:600;white-space:nowrap}
+.toolbar button.on{background:var(--text);color:#12161c;border-color:transparent}
+.toolbar kbd{font:600 10px var(--mono);opacity:.6;margin-left:5px}
+.hint{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);font-size:12px;color:#d7d4cb;text-shadow:0 1px 6px rgba(0,0,0,.8);white-space:nowrap;pointer-events:none}
+#toast{position:absolute;left:50%;top:76px;transform:translateX(-50%);padding:8px 14px;font-size:13px;pointer-events:none;transition:opacity .25s;opacity:0}
+#toast.show{opacity:1}
+#btnSheet{display:none}
+
+/* ---------- battle ---------- */
+#cards{position:absolute;top:0;left:0;right:0;display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.rc{padding:10px 12px;width:min(230px,31%);min-width:150px;transition:opacity .4s}
+.rc.dead{opacity:.45}
+.rc-top{display:flex;align-items:center;gap:8px;margin-bottom:7px;min-width:0}
+.rc-top b{font:400 19px/1 var(--display);font-style:italic;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rc-top small{color:var(--muted);font-size:11px;margin-left:auto;white-space:nowrap}
+.rc .bar{height:5px;margin-top:4px}
+.rc .lbl{font-size:9.5px;display:flex;justify-content:space-between}
+.rc .bar.hull i{background:var(--text)}
+#bTimer{position:absolute;left:0;bottom:0;padding:8px 12px;font:600 18px var(--mono)}
+.bt-tools{position:absolute;right:0;bottom:0;display:flex;gap:6px}
+#count{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:400 clamp(110px,22vw,230px)/1 var(--display);font-style:italic;text-shadow:0 6px 40px rgba(0,0,0,.55);pointer-events:none}
+#resTable{width:100%;border-collapse:collapse;font-size:13px}
+#resTable th{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);text-align:right;font-weight:700;padding:4px 6px}
+#resTable th:first-child,#resTable td:first-child{text-align:left}
+#resTable td{padding:7px 6px;border-top:1px solid var(--line);text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+#resTable td:first-child{font-family:var(--ui);font-weight:600}
+#resTable td .dot{margin-right:8px;vertical-align:-1px}
+
+.chip{display:inline-flex;align-items:center;padding:6px 11px;border:1px solid var(--line);border-radius:999px;font:600 12.5px var(--mono);color:var(--brass);background:rgba(0,0,0,.25);white-space:nowrap}
+#online input{background:rgba(0,0,0,.28);border:1px solid var(--line);border-radius:9px;padding:8px 10px;min-width:0}
+#netName{flex:1}
+.joinbox{display:inline-flex;gap:6px}
+#netCode{width:96px;text-transform:uppercase;text-align:center;font-family:var(--mono);letter-spacing:.12em}
+#lobby{display:flex;align-items:center;justify-content:center}
+#lobby::before{content:"";position:fixed;inset:0;background:rgba(9,12,16,.6);pointer-events:none}
+.card #lobbyCode{font:600 clamp(44px,9vw,76px)/1 var(--mono);letter-spacing:.14em;color:var(--brass)}
+#lobbyPlayers{display:flex;flex-direction:column;gap:8px}
+#audio{position:fixed;right:max(16px,env(safe-area-inset-right,0px));top:calc(env(safe-area-inset-top,0px) + 76px);width:min(280px,calc(100% - 32px));padding:14px;z-index:20;display:flex;flex-direction:column;gap:10px}
+#audio label{display:grid;grid-template-columns:70px 1fr;align-items:center;gap:10px;font-size:12.5px;color:var(--muted)}
+#audio label.mute{display:flex;gap:8px;color:var(--text)}
+#audio input[type=range]{width:100%;accent-color:var(--brass)}
+.part.locked img{filter:grayscale(1) brightness(.55)}
+.part.locked .pc{color:var(--muted);font-size:9.5px}
+#partInfo .cta{margin-top:8px;width:100%}
+.pay{display:grid;grid-template-columns:1fr auto;gap:4px 16px;font-size:13px;color:#cdd0cf}
+.pay b{text-align:right;color:var(--brass)}
+.pay .tot{border-top:1px solid var(--line);padding-top:6px;color:var(--text);font-weight:700}
+.goal{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--muted);margin:10px 0 5px}
+#btHint{bottom:54px}
+button:disabled{opacity:.45;cursor:default}
+.cta:disabled{background:rgba(255,255,255,.1);color:var(--muted)}
+
+@media (max-width:860px){
+  .topbar .credits{display:none}
+  #menu::before{background:linear-gradient(180deg,rgba(10,13,18,.5),rgba(10,13,18,.88))}
+  .who small{display:none}
+  .panel.left{top:auto;left:0;right:0;bottom:58px;width:auto;height:150px}
+  .panel.left h2,#partInfo,.cat{display:none}
+  .panel.left .scroll{padding:8px;overflow-x:auto;overflow-y:hidden}
+  .panel.left .scroll>div{display:flex;gap:6px}
+  .grid{display:flex;gap:6px}
+  .part{width:78px;flex:none}
+  .panel.right{top:60px;bottom:216px;width:min(268px,100%);display:none}
+  .panel.right.open{display:flex}
+  #btnSheet{display:inline-block}
+  .hint,.toolbar kbd{display:none}
+  .toolbar{left:0;right:0;transform:none;gap:4px;padding:6px}
+  .toolbar button{padding:7px 9px;font-size:12px}
+  .rc{min-width:0;width:31%;padding:8px}
+  .rc-top small{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<canvas id="gl"></canvas>
+<div id="vig"></div>
+<div id="audio" class="glass" hidden>
+  <label class="mute"><input type="checkbox" id="auMute"> Mute all</label>
+  <label>Master<input type="range" id="au_master" min="0" max="100"></label>
+  <label>Music<input type="range" id="au_music" min="0" max="100"></label>
+  <label>Effects<input type="range" id="au_sfx" min="0" max="100"></label>
+  <label>Interface<input type="range" id="au_ui" min="0" max="100"></label>
+  <button id="auClose">Close</button>
+</div>
+<div id="ui">
+
+  <section id="menu" class="screen">
+    <div class="menu-col">
+      <p class="eyebrow">Machine-duelling atelier</p>
+      <h1>Ironwright</h1>
+      <p class="lede">Build a war machine against the clock. Wheels, tracks, rotors, cannon, saws: any shape your budget allows. Then stand back while the machines settle it.</p>
+      <div class="setup glass">
+        <div class="row"><label>Contenders</label><div class="seg" id="segPlayers"></div></div>
+        <div id="slots"></div>
+        <div class="row"><label>Build time</label><div class="seg" id="segTime"></div></div>
+        <div class="row"><label>Budget</label><div class="seg" id="segBudget"></div></div>
+        <div class="row"><label>In the arena</label><div class="seg" id="segPilot"></div></div>
+      </div>
+      <div class="btnrow"><button class="cta" id="btnStart">Open the workshop</button><button id="btnGarage">Garage and shop</button><button class="btnAudio">Audio</button><span class="chip credits"></span></div>
+      <p class="menu-foot">Players build in turn on this screen, out of sight of each other. Drag to look around.</p>
+      <div class="setup glass" id="online">
+        <div class="row"><label for="netName">Play online</label><input id="netName" maxlength="16" placeholder="Your name" autocomplete="off"></div>
+        <div class="row"><button id="btnHost">Host a room</button><span class="joinbox"><input id="netCode" maxlength="5" placeholder="CODE" aria-label="Room code" autocomplete="off"><button id="btnJoin">Join</button></span></div>
+        <p class="menu-foot" id="netMsg">Host a room, then send friends this page&rsquo;s link and the code. Everyone builds at once on their own screen.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="lobby" class="screen" hidden>
+    <div class="card glass">
+      <p class="eyebrow">Room code</p>
+      <h2 id="lobbyCode">-----</h2>
+      <div id="lobbyPlayers"></div>
+      <p class="menu-foot" id="lobbyRules"></p>
+      <div class="row" id="lobbyAiRow"><span class="lbl">Add an AI contender</span><div class="seg" id="segAi"></div></div>
+      <div class="btnrow"><button class="cta" id="btnLobbyStart">Start building</button><button id="btnCopy">Copy invite link</button><button id="btnLobbyLeave">Leave</button></div>
+      <p class="menu-foot" id="lobbyMsg"></p>
+    </div>
+  </section>
+
+  <section id="pass" class="screen" hidden>
+    <div class="card glass">
+      <p class="eyebrow" id="passEyebrow">Workshop</p>
+      <h2 id="passTitle">Player One, the bench is yours</h2>
+      <p id="passText"></p>
+      <div class="btnrow"><button class="cta" id="btnBegin">Start the clock</button></div>
+    </div>
+  </section>
+
+  <section id="build" class="screen" hidden>
+    <header class="topbar glass">
+      <div class="who"><i class="dot" id="bDot"></i><b id="bWho">Player One</b><small>at the bench</small></div>
+      <div class="clock" id="bClock">3:00</div>
+      <div class="top-actions">
+        <span class="chip credits"></span><button class="btnAudio">Audio</button>
+        <button class="cta sm" id="btnReady">Ready</button>
+      </div>
+    </header>
+    <aside class="panel left glass">
+      <h2>Parts</h2>
+      <div class="scroll"><div id="partList"></div></div>
+      <div id="partInfo"></div>
+    </aside>
+    <aside class="panel right glass" id="sheet">
+      <h2>Blueprint</h2>
+      <div class="scroll">
+        <input id="bName" maxlength="18" aria-label="Machine name" autocomplete="off">
+        <div class="meter-top"><span class="lbl">Budget</span><b class="num" id="sCost">0 / 1000</b></div>
+        <div class="bar"><i id="sBar"></i></div>
+        <dl class="stats">
+          <dt>Mass</dt><dd id="sMass">0 t</dd>
+          <dt>Integrity</dt><dd id="sHp">0</dd>
+          <dt>Mobility</dt><dd id="sMode">Immobile</dd>
+          <dt>Top speed</dt><dd id="sSpeed">0 m/s</dd>
+          <dt>Firepower</dt><dd id="sDps">0 /s</dd>
+          <dt>Reach</dt><dd id="sRange">0 m</dd>
+        </dl>
+        <p id="sWarn"></p>
+        <p class="lbl sub">Livery</p><div id="swatches"></div>
+        <p class="lbl sub">Trim</p><div class="seg" id="trims"></div>
+        <p class="lbl sub">Doctrine</p><div class="seg" id="docs"></div>
+        <p class="lbl sub">Start from a blueprint</p><div id="bps"></div>
+      </div>
+    </aside>
+    <div id="toast" class="glass"></div>
+    <p class="hint" id="bHint">Click a face to attach · right-click to remove · drag to orbit · the brass arrow marks the front</p>
+    <footer class="toolbar glass">
+      <button id="tBuild" class="on">Build</button>
+      <button id="tErase">Erase<kbd>E</kbd></button>
+      <button id="tMirror" class="on">Mirror<kbd>M</kbd></button>
+      <button id="tFace">Facing: Auto<kbd>R</kbd></button>
+      <button id="tUndo">Undo<kbd>Ctrl Z</kbd></button>
+      <button id="tClear">Clear</button>
+      <button id="btnSheet">Sheet</button>
+    </footer>
+  </section>
+
+  <section id="battle" class="screen" hidden>
+    <div id="cards"></div>
+    <div id="count"></div>
+    <p class="hint" id="btHint"></p>
+    <div id="bTimer" class="glass num">2:30</div>
+    <div class="bt-tools">
+      <button id="btnSpeed">Speed 1×</button>
+      <button class="btnAudio">Audio</button>
+      <button id="btnQuit">Leave</button>
+    </div>
+  </section>
+
+  <section id="results" class="screen" hidden>
+    <div class="card glass">
+      <p class="eyebrow" id="resEyebrow">Verdict</p>
+      <h2 id="resTitle">Marquise prevails</h2>
+      <table id="resTable"></table>
+      <div id="payout"></div>
+      <p class="menu-foot" id="resWait" hidden>The host decides what happens next.</p>
+      <div class="btnrow">
+        <button class="cta" id="btnRematch">Rematch</button>
+        <button id="btnRebuild">Back to the workshop</button>
+        <button id="btnMenu">New match</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.158.0/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+/*__JS__*/
+</script>
