@@ -203,10 +203,9 @@ button:disabled{opacity:.45;cursor:default}
         <div class="row"><label>Budget</label><div class="seg" id="segBudget"></div></div>
         <div class="row"><label>Control</label><div class="seg" id="segPilot"></div></div>
         <div class="row"><label>Arena</label><div class="seg" id="segArena"></div></div>
-        <div class="row"><label>Parts</label><div class="seg" id="segParts"></div></div>
       </div>
       <div class="btnrow"><button class="cta" id="btnStart">Open the workshop</button><button id="btnGarage">Garage and shop</button><button class="btnAudio">Audio</button><span class="chip credits"></span></div>
-      <p class="menu-foot">Players build in turn on this screen, out of sight of each other. Drag to look around.</p>
+      <p class="menu-foot">Players build in turn on this screen, out of sight of each other. Drag to look around. Every part is unlocked. Build 2026-11-28 14:52 UTC.</p>
       <div class="setup glass" id="online">
         <div class="row"><label for="netName">Play online</label><input id="netName" maxlength="16" placeholder="Your name" autocomplete="off"></div>
         <div class="row"><button id="btnHost">Host a room</button><span class="joinbox"><input id="netCode" maxlength="5" placeholder="CODE" aria-label="Room code" autocomplete="off"><button id="btnJoin">Join</button></span></div>
@@ -864,7 +863,7 @@ function computeStats(parts, doctrine) {
     if (d.w) {
       const w = d.w, q = w.dps || w.dmg * w.rof; dps += q;
       if (w.kind === 'melee' || w.kind === 'ram') melee += q;
-      else { ranged += q; maxR = Math.max(maxR, w.range); minR = Math.min(minR, w.range); if (w.cone < 170) { wx += v.x * q; wz += v.z * q; } }
+      else if (q > 0) { ranged += q; maxR = Math.max(maxR, w.range); minR = Math.min(minR, w.range); if (w.cone < 170) { wx += v.x * q; wz += v.z * q; } }
     }
   }
   if (lift > 0) lift += Math.min(wing, lift * .6);
@@ -882,7 +881,7 @@ function computeStats(parts, doctrine) {
 
 // ---- c_builder.js ----
 // Workshop: blueprints, the AI designer, and the grid builder.
-const BW = 4, BH = 7, MAXPARTS = 90, BENCH_Y = 1.02;   // bench is 9 x 9 cells, 8 tall
+const BW = 4, BH = 7, MAXPARTS = 130, BENCH_Y = 1.02;   // bench is 9 x 9 cells, 8 tall
 const NAMES = ['Marquise', 'Halcyon', 'Vesper', 'Argent', 'Corvid', 'Lumen', 'Bastion', 'Seraph', 'Calliope', 'Ouroboros', 'Obsidian Wren', 'Tessellate', 'Grey Heron', 'Mistral', 'Cinder', 'Palisade'];
 const DOCTRINES = [['auto', 'Auto'], ['brawler', 'Brawler'], ['skirmisher', 'Skirmisher'], ['marksman', 'Marksman']];
 
@@ -915,8 +914,8 @@ function fitBudget(parts, budget) {
 function augment(parts, budget) {
   let st = computeStats(parts), cost = st.cost, tries = 0, shields = parts.filter(p => p.t === 'shield').length;
   const mode0 = st.mode, fly = mode0 === 'fly', light = fly || mode0 === 'hover', occ = new Set(parts.map(p => cellKey(p.x, p.y, p.z)));
-  const opts = light ? [['frame', 2], ['gun', 3], ['missile', 1.6], ['laser', 1.4], ['rotor', fly ? 2.5 : 0], ['wing', fly ? 1.5 : 0], ['hover', fly ? 0 : 2.5], ['flamer', .5], ['shield', .5], ['cutter', .4], ['mag', .4], ['flip', .3]]
-    : [['armor', 3.5], ['frame', 1.5], ['gun', 3], ['missile', 1.4], ['cannon', 1.2], ['laser', 1.2], ['mortar', .8], ['shield', .7], ['spike', .7], ['saw', .5], ['flamer', .5], ['piston', .6], ['cutter', .6], ['mag', .5], ['flip', .4], ['arc', .6], ['well', .4], ['emp', .4], ['mine', .5]];
+  const opts = light ? [['frame', 2], ['gun', 3], ['missile', 1.6], ['laser', 1.4], ['rotor', fly ? 2.5 : 0], ['wing', fly ? 1.5 : 0], ['hover', fly ? 0 : 2.5], ['flamer', .5], ['shield', .5], ['cutter', .4], ['mag', .4], ['flip', .3], ['tesla', .5], ['cryo', .4], ['orb', .5], ['repair', .3]]
+    : [['armor', 3.5], ['frame', 1.5], ['gun', 3], ['missile', 1.4], ['cannon', 1.2], ['laser', 1.2], ['mortar', .8], ['shield', .7], ['spike', .7], ['saw', .5], ['flamer', .5], ['piston', .6], ['cutter', .6], ['mag', .5], ['flip', .4], ['arc', .6], ['well', .4], ['emp', .4], ['mine', .5], ['tesla', .6], ['rail', .6], ['cryo', .5], ['napalm', .5], ['orb', .5], ['repulse', .4], ['overdrive', .4], ['repair', .4]];
   const total = opts.reduce((s, o) => s + o[1], 0);
   while (tries++ < 200 && budget - cost >= 10 && parts.length < MAXPARTS - 2) {
     let r = Math.random() * total, t = null; for (const o of opts) { r -= o[1]; if (r <= 0) { t = o[0]; break; } } if (!t) continue;
@@ -1487,7 +1486,7 @@ function initNetUI() {
   $('#btnLobbyStart').onclick = () => { Sfx.play('go'); hostStartBuild(); };
   $('#btnLobbyLeave').onclick = () => { netClose(); toMenu(); netMsg('You left the room.'); };
   $('#btnCopy').onclick = () => {
-    const link = location.href.split('#')[0] + '#' + Net.code, done = () => { $('#btnCopy').textContent = 'Copied'; setTimeout(() => { $('#btnCopy').textContent = 'Copy invite link'; }, 1500); };
+    const link = location.origin + location.pathname.replace(/[^/]*$/, '') + '#' + Net.code, done = () => { $('#btnCopy').textContent = 'Copied'; setTimeout(() => { $('#btnCopy').textContent = 'Copy invite link'; }, 1500); };
     try { navigator.clipboard.writeText(link).then(done, () => netMsg(link)); } catch (e) { netMsg(link); }
   };
 }
@@ -1506,7 +1505,7 @@ const Save = {
     } catch (e) {}
   },
   store() { try { localStorage.setItem('ironwright.v1', JSON.stringify(this.data)); } catch (e) {} },
-  owns(t) { return Game.sandbox || !has(UNLOCK, t) || this.data.owned.includes(t); },
+  owns() { return true; },   // locking is switched off for everyone; the unlock prices above are kept for later
   // A purchase either fully happens or does not happen at all.
   buy(t) { const c = UNLOCK[t]; if (!c || this.owns(t) || this.data.credits < c) return false; this.data.credits -= c; this.data.owned.push(t); this.store(); return true; },
   goal() { return Object.keys(UNLOCK).filter(t => !this.owns(t)).sort((a, b) => UNLOCK[a] - UNLOCK[b])[0] || null; }
@@ -1741,9 +1740,129 @@ function mineTick(dt) {
   }
 }
 
+// ---- d6_powers2.js ----
+// Second batch of powers: Tesla Coil, Repulsor, Blink Drive, Napalm Lobber, Overdrive, Nanite Repair, Railgun, Cryo Beam, Ball Lightning.
+Object.assign(PARTS, {
+  tesla: { name: 'Tesla Coil', cat: 'Weapons', cost: 95, mass: 2, hp: 55, orient: 'none', w: { kind: 'tesla', auto: 1, range: 6.5, cone: 180, rof: 2, dmg: 16 }, desc: 'Zaps the nearest enemy part within 6 m twice a second, straight through shields. No aiming and no trigger: it punishes anything that gets close.' },
+  rail: { name: 'Railgun', cat: 'Weapons', cost: 150, mass: 3.6, hp: 70, orient: 'forward', muzzle: 1.6, w: { kind: 'rail', range: 60, cone: 14, rof: .2, dmg: 240, charge: 1.1 }, desc: 'Charges for a second behind a visible sight line, then drives a slug through up to three parts in a row. The aim locks when the charge starts, so it can be dodged.' },
+  cryo: { name: 'Cryo Beam', cat: 'Weapons', cost: 90, mass: 2, hp: 50, orient: 'forward', muzzle: .9, w: { kind: 'cryo', range: 12, cone: 40, dps: 10 }, desc: 'A freezing spray. Little damage, but the longer it stays on a machine the slower that machine moves, turns and fires: up to 70% slower.' },
+  napalm: { name: 'Napalm Lobber', cat: 'Weapons', cost: 95, mass: 2.4, hp: 55, orient: 'forward', muzzle: .7, w: { kind: 'napalm', range: 36, minRange: 7, cone: 180, rof: .22, dmg: 20, splash: 2, pool: 4.2, burn: 38, life: 6 }, desc: 'Lobs a canister that leaves a burning pool for six seconds. Anything that stands in it cooks, you included. Cannot reach flyers.' },
+  orb: { name: 'Ball Lightning', cat: 'Weapons', cost: 125, mass: 2.4, hp: 50, orient: 'none', w: { kind: 'orb', range: 40, cone: 180, rof: .14, dmg: 26, speed: 9, life: 7, zap: 4.5 }, desc: 'Releases a slow, hunting ball of lightning that burns every enemy part within 4 m as it drifts, shields or not. Outrun it or lead it away.' },
+  blink: { name: 'Blink Drive', cat: 'Mobility', cost: 120, mass: 1.8, hp: 45, orient: 'forward', w: { kind: 'blink', power: 1, range: 24, minRange: 9, cone: 180, rof: .2, dmg: 0, charge: .22 }, desc: 'Teleports the machine 11 m the way the drive points and shakes off anything grabbing it. Point it forward to pounce, backward to escape, upward to drop in.' },
+  repulse: { name: 'Repulsor', cat: 'Support', cost: 110, mass: 2, hp: 55, orient: 'none', w: { kind: 'repulse', power: 1, range: 6, cone: 180, rof: .17, dmg: 25 }, desc: 'A burst that throws back everything within 7 m: machines, mines and shots in flight. Shots it deflects become yours.' },
+  overdrive: { name: 'Overdrive', cat: 'Support', cost: 100, mass: 1.5, hp: 45, orient: 'none', w: { kind: 'overdrive', power: 1, range: 32, cone: 180, rof: .09, dmg: 0 }, desc: 'Four seconds of 60% more speed and 50% faster weapons. It burns the whole time: your own core takes the damage.' },
+  repair: { name: 'Nanite Repair', cat: 'Support', cost: 120, mass: 1.8, hp: 50, orient: 'none', w: { kind: 'repair', power: 1, range: 999, cone: 180, rof: .07, dmg: 0 }, desc: 'Mends about a third of the damage on every surviving part over four seconds. A stagger cuts it short, and lost parts stay lost.' },
+});
+const BATCH2 = ['tesla', 'rail', 'cryo', 'napalm', 'orb', 'blink', 'repulse', 'overdrive', 'repair'];
+for (const k of BATCH2) PARTS[k].hp = Math.round(PARTS[k].hp * HP_SCALE / 5) * 5;
+PARTS.emp.w.charge = .6;
+Object.assign(UNLOCK, { tesla: 550, cryo: 500, napalm: 550, orb: 800, rail: 950, blink: 750, repulse: 650, overdrive: 600, repair: 700 });
+const BASE = A => A('dark', tr(rbox(.84, .3, .84, .05), 0, -.34, 0));
+Object.assign(MODELS, {
+  tesla(A) { BASE(A); A('dark', tr(new T.CylinderGeometry(.09, .13, .6, 12), 0, .1, 0)); for (const y of [-.1, .05, .2, .35]) A('trim', tr(new T.TorusGeometry(.2 - y * .15, .035, 6, 20), 0, y, 0, PI / 2, 0, 0)); A('glow', tr(new T.SphereGeometry(.17, 14, 10), 0, .5, 0)); },
+  rail(A, S, M) {
+    BASE(A); A('steel', tr(new T.CylinderGeometry(.3, .36, .12, 20), 0, -.14, 0)); M('paint', tr(rbox(.52, .42, .76, .06), 0, .16, -.06));
+    for (const sx of [-.1, .1]) M('steel', tr(new T.BoxGeometry(.07, .12, 1.6), sx, .16, 1.05)); M('glow', tr(new T.BoxGeometry(.05, .05, 1.5), 0, .16, 1.05));
+    for (const z of [.5, 1, 1.5]) M('trim', tr(new T.TorusGeometry(.17, .03, 6, 18), 0, .16, z));
+    return { aimPivot: V(0, .16, 0) };
+  },
+  cryo(A, S, M) {
+    BASE(A); A('steel', tr(new T.CylinderGeometry(.24, .3, .14, 18), 0, -.12, 0));
+    M('paint', tr(rbox(.36, .34, .56, .05), .1, .14, -.05)); M('trim', tr(new T.SphereGeometry(.2, 14, 10), -.22, .16, -.05)); M('steel', tr(zcyl(.16, .06, .5, 14), .1, .14, .5)); M('glow', tr(zcyl(.13, .13, .03, 14), .1, .14, .76));
+    return { aimPivot: V(0, .14, 0) };
+  },
+  napalm(A) { BASE(A); A('trim', tr(zcyl(.2, .2, .5, 14), 0, -.02, -.2, 0, PI / 2, 0)); A('steel', tr(zcyl(.22, .24, .8, 16), 0, .16, .14, -.9, 0, 0)); A('paint', tr(new T.TorusGeometry(.25, .05, 8, 20), 0, .45, .37, -.9, 0, 0)); A('glow', tr(zcyl(.16, .16, .02, 12), 0, .47, .385, -.9, 0, 0)); },
+  orb(A) { BASE(A); A('steel', tr(new T.CylinderGeometry(.12, .26, .26, 14), 0, -.08, 0)); A('glow', tr(new T.SphereGeometry(.24, 18, 12), 0, .26, 0)); for (const r of [[0, 0, 0], [PI / 2, 0, 0], [0, PI / 2, 0]]) A('trim', tr(new T.TorusGeometry(.33, .022, 6, 26), 0, .26, 0, r[0], r[1], r[2])); },
+  blink(A) { A('paint', tr(rbox(.74, .74, .6, .06), 0, 0, -.14)); A('dark', tr(zcyl(.34, .3, .2, 20), 0, 0, .22)); A('trim', tr(new T.TorusGeometry(.3, .04, 8, 24), 0, 0, .33)); A('glow', tr(zcyl(.24, .24, .03, 20), 0, 0, .33)); },
+  repulse(A) { BASE(A); A('paint', tr(new T.CylinderGeometry(.42, .2, .22, 24), 0, -.06, 0)); A('trim', tr(new T.TorusGeometry(.42, .03, 6, 28), 0, .05, 0, PI / 2, 0, 0)); A('glow', tr(new T.SphereGeometry(.16, 14, 10), 0, .1, 0)); },
+  overdrive(A) { BASE(A); A('paint', tr(rbox(.5, .44, .5, .05), 0, .05, 0)); for (const sx of [-.3, 0, .3]) A('glow', tr(new T.BoxGeometry(.04, .5, .56), sx, .08, 0)); A('trim', tr(rbox(.6, .06, .6, .02), 0, .3, 0)); },
+  repair(A) { BASE(A); A('steel', tr(new T.SphereGeometry(.34, 20, 12, 0, PI * 2, 0, PI / 2), 0, -.2, 0)); A('glow', tr(new T.BoxGeometry(.5, .06, .14), 0, .17, 0)); A('glow', tr(new T.BoxGeometry(.14, .06, .5), 0, .17, 0)); A('trim', tr(new T.TorusGeometry(.34, .03, 6, 26), 0, -.19, 0, PI / 2, 0, 0)); },
+});
+const hullFrac = r => { let a = 0, b = 0; for (const p of r.parts) if (!p.dead) { a += Math.max(0, p.hp); b += p.def.hp; } return b ? a / b : 0; };
+
+// Timed states every machine can be in: overdriven, chilled, mending.
+function statusTick(r, dt) {
+  if (r.over > 0) { r.over -= dt; hurt(r, r.core, 14 * dt, null, null); if (Math.random() < dt * 30) PA.emit(r.center.x + rnd(-1, 1), r.center.y + rnd(-.5, 1), r.center.z + rnd(-1, 1), -r.vel.x * .3, 2, -r.vel.z * .3, .4, .5, .1, 1, .55, .15, .8); }
+  if (r.chill > 0) { r.chill = Math.max(0, r.chill - .3 * dt); if (Math.random() < dt * 22 * r.chill) PA.emit(r.center.x + rnd(-1.5, 1.5), r.center.y + rnd(-.5, 1.5), r.center.z + rnd(-1.5, 1.5), 0, -.6, 0, .7, .35, .1, .7, .9, 1, .7); }
+  if (r.regen > 0) {
+    if (r.stun > 0) { r.regen = 0; return; } r.regen -= dt;
+    if (Net.role !== 'client') for (const p of r.parts) if (!p.dead) p.hp = Math.min(p.def.hp, p.hp + (p.def.hp - p.hp) * .108 * dt);
+    if (Math.random() < dt * 30) PA.emit(r.center.x + rnd(-1.6, 1.6), r.center.y + rnd(-.8, .6), r.center.z + rnd(-1.6, 1.6), 0, 2.4, 0, .6, .3, .05, .4, 1, .55, .8);
+  }
+}
+function railFire(r, p) {
+  const dir = p.aimDir || V(0, 0, 1), a = V().copy(p.wpos).addScaledVector(dir, 1.6), end = V().copy(a).addScaledVector(dir, p.def.w.range), from = a.clone(), share = [.5, .3, .2]; let stop = end;
+  for (let i = 0; i < 3; i++) {
+    const h = segHit(r, a, end); if (!h) break; stop = h.point; fxSparks(h.point, 8);
+    if (h.shield) { shieldHit(h.robot, Math.min(h.robot.shield, 110), h.point); a.copy(h.point).addScaledVector(dir, .3); continue; }   // a shield takes the edge off, no more
+    hurt(h.robot, h.part, p.def.w.dmg * share[i], dir, r); a.copy(h.part.wpos).addScaledVector(dir, .7); stop = end;
+  }
+  const L = from.distanceTo(stop), m = new T.Mesh(new T.CylinderGeometry(.1, .1, 1, 6).rotateX(PI / 2).translate(0, 0, .5), MAT.beamCore); m.position.copy(from); m.quaternion.setFromUnitVectors(ZV, dir); m.scale.set(1, 1, L); scene.add(m); Battle.bolts.push({ m, life: .16 });
+  fxMuzzle(from, dir, 2.4); Sfx.play('cannon', 60); cam.shake = Math.max(cam.shake, .5); r.push.addScaledVector(dir, -Math.min(10, 60 / r.stats.mass)); flash.position.copy(from); flash.intensity = Math.max(flash.intensity, 60);
+}
+function blinkFire(r, p, fw) {
+  const from = r.center.clone(); r.pos.addScaledVector(fw, 11); r.pos.y = Math.max(0, r.pos.y); r.wall = null;
+  const rr = Math.hypot(r.pos.x, r.pos.z), lim = RA - 2 - Math.min(r.stats.radius, 4); if (rr > lim) { r.pos.x *= lim / rr; r.pos.z *= lim / rr; }
+  for (const o of Battle.robots) for (const q of o.parts) if (q.tn && q.tn.mode && (o === r || q.tn.robot === r)) tnRelease(o, q.tn);   // nothing keeps hold through a blink
+  const to = V(from.x + (r.pos.x - (from.x - (r.center.x - r.pos.x))), from.y + fw.y * 11, from.z + (r.pos.z - (from.z - (r.center.z - r.pos.z))));
+  fxBolt([from, to]); fxSparks(from, 14, .6, .7, 1); fxSparks(to, 14, .6, .7, 1); Sfx.play('whoosh', 60);
+}
+function repulseFire(r, p, w) {
+  const c = r.center; Sfx.play('slam', 80); cam.shake = Math.max(cam.shake, .4);
+  for (let i = 0; i < 36; i++) { const a = i / 36 * 2 * PI; PA.emit(c.x, c.y, c.z, Math.cos(a) * 18, rnd(-1, 1), Math.sin(a) * 18, .35, .5, .08, .7, .85, 1, 1, 0, 1); }
+  for (const o of Battle.robots) {
+    if (o === r || !o.alive) continue; _a.subVectors(o.center, c); const d = _a.length(); if (d > 7.5 + Math.min(2, o.stats.radius * .5)) continue; _a.divideScalar(d || 1);
+    const k = Math.min(1.5, 18 / o.stats.mass); o.push.x += _a.x * 22 * k; o.push.z += _a.z * 22 * k; if (o.stats.mode !== 'fly') o.vel.y = Math.max(o.vel.y, 5 * k); if (o.wall) { o.wall = null; o.wallCd = 1.2; }
+    for (const q of o.parts) if (q.tn && q.tn.mode === 1 && q.tn.robot === r) tnRelease(o, q.tn);
+    const h = partNear(r, c, 9); if (h && h.robot === o) hurt(o, h.part, w.dmg, _a.clone(), r);
+  }
+  for (const q of Battle.proj) { if (q.owner === r || q.pos.distanceTo(c) > 8.5) continue; const s = q.vel.length(); q.vel.subVectors(q.pos, c).setLength(Math.max(s, 12)); if (q.k === 'missile' || q.k === 'orb') q.target = q.owner; q.owner = r; }   // deflected shots change sides
+  for (const mn of Battle.mines) { if (mn.owner === r) continue; _a.subVectors(mn.pos, c); _a.y = 0; const d = _a.length(); if (d < 8 && d > .01) { mn.pos.addScaledVector(_a.divideScalar(d), 6); mn.owner = r; } }
+}
+function cryoFire(r, p, w, t, mz, dir, dt) {
+  for (let i = 0; i < 2; i++) { const sp = 15 + rnd(4); PA.emit(mz.x, mz.y, mz.z, dir.x * sp + rnd(-1.2, 1.2) + r.vel.x, dir.y * sp + rnd(-1.2, 1.2), dir.z * sp + rnd(-1.2, 1.2) + r.vel.z, w.range / 16 * (.8 + rnd(.4)), .3, 1.6, .7, .9, 1, .7, -1, .8); }
+  Sfx.play('cut', 170); if (!t) return;
+  const sr = t.stats.radius + .6, dc = mz.distanceTo(t.center);
+  if (t.shield > 0 && dc > sr) { if (dc - sr < w.range) shieldHit(t, w.dps * dt, V().copy(mz).addScaledVector(dir, dc - sr)); return; }
+  t.chill = Math.min(1, t.chill + .6 * dt); if (p.aimPart && !p.aimPart.dead) hurt(t, p.aimPart, w.dps * dt, dir, r);
+}
+function orbFire(r, p, w, t) {
+  if (!MAT.orb) MAT.orb = new T.MeshBasicMaterial({ color: new T.Color().setRGB(1.6, 2.4, 4) });
+  const m = new T.Mesh(GEO.bomb, MAT.orb), pos = V(p.wpos.x, p.wpos.y + .9, p.wpos.z); m.position.copy(pos); scene.add(m);
+  Battle.proj.push({ k: 'orb', owner: r, pos, vel: V().subVectors(t.center, pos).setLength(w.speed), w, life: w.life, m, target: t, age: 0, zt: 0 }); Sfx.play('zap', 100);
+}
+function orbStep(p, dt) {
+  const w = p.w, t = p.target && p.target.alive ? p.target : Battle.robots.find(o => o.alive && o !== p.owner); p.life -= dt; p.zt -= dt;
+  if (t) { _a.subVectors(t.center, p.pos).setLength(w.speed); p.vel.lerp(_a, damp(1.6, dt)); }
+  p.pos.addScaledVector(p.vel, dt); p.pos.y = Math.max(1.2, p.pos.y); p.m.position.copy(p.pos); p.m.scale.setScalar(2.2 + Math.sin(Battle.time * 22) * .35);
+  PA.emit(p.pos.x + rnd(-.5, .5), p.pos.y + rnd(-.5, .5), p.pos.z + rnd(-.5, .5), rnd(-2, 2), rnd(-2, 2), rnd(-2, 2), .25, .5, .05, .55, .8, 1, .9);
+  if (p.zt > 0) return; p.zt = .25;
+  for (const o of Battle.robots) {
+    if (o === p.owner || !o.alive || o.center.distanceTo(p.pos) > o.stats.radius + w.zap) continue;
+    const near = o.parts.filter(q => !q.dead && q.wpos.distanceTo(p.pos) < w.zap).sort((a, b) => a.wpos.distanceTo(p.pos) - b.wpos.distanceTo(p.pos)).slice(0, 2);
+    for (const q of near) { fxBolt([p.pos.clone(), q.wpos.clone()]); hurt(o, q, w.dmg * .25, null, p.owner); } if (near.length) Sfx.play('zap', 200);
+  }
+}
+function addPool(pt, owner, w) {
+  if (!GEO.pool) { GEO.pool = new T.CircleGeometry(1, 28); MAT.pool = new T.MeshBasicMaterial({ color: new T.Color().setRGB(1.6, .5, .08), transparent: true, opacity: .38, blending: T.AdditiveBlending, depthWrite: false }); }
+  const m = new T.Mesh(GEO.pool, MAT.pool), y = floorAt(pt.x, pt.z, pt.y + 1); m.rotation.x = -PI / 2; m.position.set(pt.x, y + .07, pt.z); m.scale.setScalar(w.pool); scene.add(m);
+  Battle.pools.push({ x: pt.x, y, z: pt.z, r: w.pool, life: w.life, owner, w, m }); if (y < .5) addScorch(V(pt.x, 0, pt.z), w.pool * 1.1);
+}
+function poolTick(dt) {
+  const L = Battle.pools;
+  for (let i = L.length - 1; i >= 0; i--) {
+    const f = L[i]; f.life -= dt; const k = Math.min(1, f.life);
+    for (let j = 0; j < 3; j++) { const a = rnd(2 * PI), d = f.r * Math.sqrt(Math.random()); PA.emit(f.x + Math.cos(a) * d, f.y + .2, f.z + Math.sin(a) * d, rnd(-.4, .4), rnd(2, 5) * k, rnd(-.4, .4), .4 + rnd(.4), .9, 1.8, 1, .45 + rnd(.3), .1, .75 * k, 1, .5); }
+    if (Math.random() < dt * 5) PS.emit(f.x + rnd(-f.r, f.r) * .6, f.y + 1.5, f.z + rnd(-f.r, f.r) * .6, 0, 2.5, 0, 1.6, 1.2, 3.4, .09, .09, .1, .4, .5, .6);
+    for (const r of Battle.robots) { if (!r.alive || r.pos.y > f.y + 1.6 || Math.hypot(r.pos.x - f.x, r.pos.z - f.z) > f.r + Math.min(1.6, r.stats.radius * .4)) continue; Sfx.play('flame', 200); for (const p of lowest(r, 4)) hurt(r, p, f.w.burn * dt * .5, null, f.owner === r ? null : f.owner); }
+    if (f.life <= 0) { scene.remove(f.m); L.splice(i, 1); }
+  }
+}
+const CHARGED = { emp: empFire, rail: railFire, blink: blinkFire };
+
 // ---- d_battle.js ----
 // Battle: autonomous machines, per-part damage, projectiles, debris and effects.
-const Battle = { on: false, robots: [], proj: [], debris: [], scorch: [], wells: [], bolts: [], zones: [], mines: [], chase: null, paid: false, time: 0, count: 0, over: 0, ended: false, shown: false, winner: null, timeout: false, speed: 1, slow: 0, sdt: 0, limit: 150, cardT: 0 };
+const Battle = { on: false, robots: [], proj: [], debris: [], scorch: [], wells: [], bolts: [], zones: [], mines: [], pools: [], chase: null, paid: false, time: 0, count: 0, over: 0, ended: false, shown: false, winner: null, timeout: false, speed: 1, slow: 0, sdt: 0, limit: 150, cardT: 0 };
 const _a = V(), _b = V(), _c = V(), _d = V(), _e = V(), _sd = V(), _q = new T.Quaternion(), _q2 = new T.Quaternion(), _rq = new T.Quaternion();
 
 function shieldMat(color) {
@@ -1754,7 +1873,7 @@ function shieldMat(color) {
 }
 function makeRobot(entry, idx) {
   const D = entry.design, r = { idx, name: D.name, owner: entry.owner, design: D, alive: true, root: new T.Group(), tilt: new T.Group(), parts: [], pos: V(), vel: V(), yaw: 0, dealt: 0, lost: 0,
-    shield: 0, shieldMax: 0, shieldCd: 0, shieldFlash: 0, target: null, retarget: 0, orbit: idx % 2 ? 1 : -1, alt: 6 + idx * 1.3, center: V(), throttle: 0, fspeed: 0, push: V(), stun: 0, pilot: !!entry.pilot, local: !!entry.local, human: !!entry.human, keys: entry.keys | 0, pid: entry.pid || null, inp: { f: 0, t: 0, fire: false, u: 0, g: false, a: false, rl: 0, p: false }, grav: 1, jam: 0, wall: null, wallCd: 0, slide: 0, slideYaw: 0, slideAge: 0, slideBox: null, slideSign: 1, noLos: 0, fling: null, air: false, roped: false, tnCd: 0, up: V(0, 1, 0), stepping: 0, maxStep: 1, aiAnchor: null, hex: '#' + new T.Color(D.paint).getHexString() };
+    shield: 0, shieldMax: 0, shieldCd: 0, shieldFlash: 0, target: null, retarget: 0, orbit: idx % 2 ? 1 : -1, alt: 6 + idx * 1.3, center: V(), throttle: 0, fspeed: 0, push: V(), stun: 0, pilot: !!entry.pilot, local: !!entry.local, human: !!entry.human, keys: entry.keys | 0, pid: entry.pid || null, inp: { f: 0, t: 0, fire: false, u: 0, g: false, a: false, rl: 0, p: false }, grav: 1, jam: 0, over: 0, chill: 0, regen: 0, wall: null, wallCd: 0, slide: 0, slideYaw: 0, slideAge: 0, slideBox: null, slideSign: 1, noLos: 0, fling: null, air: false, roped: false, tnCd: 0, up: V(0, 1, 0), stepping: 0, maxStep: 1, aiAnchor: null, hex: '#' + new T.Color(D.paint).getHexString() };
   r.root.add(r.tilt);
   for (const p of D.parts) {
     const def = PARTS[p.t], node = makePartNode(p.t, D); node.quaternion.copy(DIR_Q[p.d]); r.tilt.add(node);
@@ -1778,7 +1897,7 @@ function robotWorld(r) {
 }
 function battleClear() {
   for (const r of Battle.robots) { scene.remove(r.root, r.bubble); for (const p of r.parts) if (p.beam) scene.remove(p.beam); }
-  for (const z of Battle.zones) scene.remove(z.m); Battle.zones = []; for (const m of Battle.mines) scene.remove(m.m); Battle.mines = [];
+  for (const z of Battle.zones) scene.remove(z.m); Battle.zones = []; for (const m of Battle.mines) scene.remove(m.m); Battle.mines = []; for (const q of Battle.pools) scene.remove(q.m); Battle.pools = [];
   for (const g of Battle.wells) scene.remove(g.m); for (const b of Battle.bolts) { scene.remove(b.m); b.m.geometry.dispose(); } Battle.wells = []; Battle.bolts = []; Battle.chase = null;
   for (const p of Battle.proj) scene.remove(p.m); for (const d of Battle.debris) scene.remove(d.n); for (const s of Battle.scorch) scene.remove(s);
   Battle.robots = []; Battle.proj = []; Battle.debris = []; Battle.scorch = []; Battle.on = false; flash.intensity = 0; $('#count').textContent = '';
@@ -1889,7 +2008,7 @@ function pickAlive(r) { const l = r.parts.filter(p => !p.dead); return l.length 
 function robotStep(r, dt) {
   const S = r.stats, P = r.pilot ? r.inp : null;
   if (r.stun > 0) r.stun -= dt; if (r.jam > 0) r.jam -= dt;
-  const slow = r.stun > 0 ? .4 : 1, sp = S.speed * slow, tn = S.turn * slow;
+  const stag = r.stun > 0 ? .4 : 1, sp = S.speed * stag * (1 - .7 * r.chill) * (r.over > 0 ? 1.6 : 1), tn = S.turn * stag * (1 - .5 * r.chill);
   r.push.multiplyScalar(Math.exp(-3 * dt)); r.retarget -= dt; r.wallCd -= dt; if ((r.slideAge += dt) > 2.5) r.slideBox = null;
   if (!r.target || !r.target.alive || r.retarget <= 0) {
     let best = null, bd = 1e9; const hx = Math.sin(r.yaw), hz = Math.cos(r.yaw);
@@ -2002,15 +2121,16 @@ function collisions() {
 }
 
 // ---------- weapons ----------
-const LOS_KIND = { bullet: 1, shell: 1, beam: 1, flame: 1, arc: 1, cut: 1 }, FREE_FIRE = { bullet: 1, shell: 1, beam: 1, flame: 1, cut: 1, piston: 1, emp: 1, mine: 1 };
+const LOS_KIND = { bullet: 1, shell: 1, beam: 1, flame: 1, arc: 1, cut: 1, rail: 1, cryo: 1 }, FREE_FIRE = { bullet: 1, shell: 1, beam: 1, flame: 1, cut: 1, piston: 1, emp: 1, mine: 1, rail: 1, blink: 1, repulse: 1, overdrive: 1, repair: 1, cryo: 1 };
 function fireWeapons(r, dt) {
-  r.tilt.getWorldQuaternion(_rq); const trigger = r.pilot ? r.inp.fire : true; let sawClear = false, sawBlocked = false;
+  r.tilt.getWorldQuaternion(_rq); const trigger = r.pilot ? r.inp.fire : true; let sawClear = false, sawBlocked = false; const rate = (r.over > 0 ? 1.5 : 1) * (1 - .4 * r.chill);
   for (const p of r.parts) {
     if (p.dead) continue; const w = p.def.w; if (!w) continue; if (p.beam) p.beam.visible = false;
     const t = r.target && r.target.alive ? r.target : null, fw = _a.copy(DIRS[p.d]).applyQuaternion(_rq), u = p.node.userData;
     if (p.chg > 0) {   // a piston winding up: sparks gather at the ram, then it fires whether or not the trigger is still held
-      p.chg -= dt; PA.emit(p.wpos.x + rnd(-1, 1), p.wpos.y + rnd(-1, 1), p.wpos.z + rnd(-1, 1), 0, 0, 0, .12, .5, .1, 1, .8, .4, .9);
-      if (p.chg <= 0) { p.cd = 1 / w.rof; (w.kind === 'emp' ? empFire : pistonFire)(r, p, fw.clone()); } continue;
+      p.chg -= dt; if (w.kind === 'rail' && p.aimDir) { showBeam(p, p.wpos, _b.copy(p.wpos).addScaledVector(p.aimDir, w.range), r); p.beam.scale.x = p.beam.scale.y = .22; }   // the sight line you can see coming
+      PA.emit(p.wpos.x + rnd(-1, 1), p.wpos.y + rnd(-1, 1), p.wpos.z + rnd(-1, 1), 0, 0, 0, .12, .5, .1, 1, .8, .4, .9);
+      if (p.chg <= 0) { p.cd = 1 / w.rof; (CHARGED[w.kind] || pistonFire)(r, p, fw.clone()); } continue;
     }
     if (w.kind === 'melee' || w.kind === 'ram') {
       const melee = w.kind === 'melee', h = partNear(r, _b.copy(p.wpos).addScaledVector(fw, melee ? .8 : .85), melee ? 1 : .9);
@@ -2018,14 +2138,14 @@ function fireWeapons(r, dt) {
       continue;
     }
     if (r.jam > 0) { if (Math.random() < dt * 5) fxSparks(p.wpos, 1, .6, .8, 1); continue; }   // jammed by an EMP
-    p.cd -= dt; let aimed = false, onTarget = false;
+    p.cd -= dt * rate; let aimed = false, onTarget = false;
     if (t) {
       p.aimT -= dt; if (!p.aimPart || p.aimPart.dead || p.aimT <= 0) { p.aimT = 2 + Math.random() * 2; p.aimPart = w.kind === 'cut' ? pickLimb(t) : Math.random() < .35 ? t.core : pickAlive(t); if (w.kind === 'cut') p.aimT = 6; }
       const tp = _c.copy(p.aimPart.wpos); let dist = tp.distanceTo(p.wpos);
       if (w.speed && w.kind !== 'missile') { tp.addScaledVector(t.vel, dist / w.speed); dist = tp.distanceTo(p.wpos); }
       const dir = _d.subVectors(tp, p.wpos).divideScalar(dist || 1), inCone = fw.dot(dir) >= Math.cos(w.cone * PI / 180) - 1e-6, inRange = dist <= w.range && dist >= (w.minRange || 0);
       if (inCone && u.aim) { aimed = true; _q.copy(_rq).multiply(DIR_Q[p.d]).invert(); _e.copy(dir).applyQuaternion(_q); _q2.setFromUnitVectors(ZV, _e); u.aim.quaternion.slerp(_q2, damp(12, dt)); }
-      if (inCone && inRange) { onTarget = true; const los = r.pilot || !World.boxes.length || !LOS_KIND[w.kind] ? null : worldRay(p.wpos, tp); if (los && !los.b.hp) sawBlocked = true; else sawClear = true; if ((w.power ? !r.pilot || r.inp.p : trigger) && (!los || los.b.hp)) shoot(r, p, w, t, V().copy(p.wpos).addScaledVector(dir, p.def.muzzle || .8), dir.clone(), fw.clone(), dist, dt); }
+      if (inCone && inRange) { onTarget = true; const los = r.pilot || !World.boxes.length || !LOS_KIND[w.kind] ? null : worldRay(p.wpos, tp); if (los && !los.b.hp) sawBlocked = true; else sawClear = true; if ((w.auto || (w.power ? !r.pilot || r.inp.p : trigger)) && (!los || los.b.hp)) shoot(r, p, w, t, V().copy(p.wpos).addScaledVector(dir, p.def.muzzle || .8), dir.clone(), fw.clone(), dist, dt); }
     }
     // A pilot holding the trigger fires straight ahead even with nothing in the arc: that is how a rear-facing flame jet becomes a booster.
     if (!onTarget && r.pilot && (w.power ? r.inp.p : r.inp.fire) && FREE_FIRE[w.kind]) { const f = fw.clone(); shoot(r, p, w, null, V().copy(p.wpos).addScaledVector(f, p.def.muzzle || .8), f, f, w.range, dt); }
@@ -2043,10 +2163,10 @@ function shoot(r, p, w, t, mz, dir, fw, dist, dt) {
       else { fxMuzzle(mz, dir, .55); Sfx.play('shot', 45); }
       break;
     }
-    case 'bomb': {
+    case 'bomb': case 'napalm': {
       if (p.cd > 0 || t.center.y > 3.2) return; reload();
       const tt = clamp(dist / 17, 1, 2.6), start = V(p.wpos.x, p.wpos.y + .6, p.wpos.z), v = V().copy(t.center).addScaledVector(t.vel, tt * .85); v.y = Math.max(.4, t.center.y);
-      v.sub(start).divideScalar(tt); v.y += 11 * tt; addProj('bomb', r, start, v, w); fxMuzzle(start, V(0, 1, 0), 1.3); Sfx.play('thump', 60);
+      v.sub(start).divideScalar(tt); v.y += 11 * tt; addProj('bomb', r, start, v, w); fxMuzzle(start, V(0, 1, 0), 1.3);   // napalm flies the same arc and leaves a pool where it lands Sfx.play('thump', 60);
       break;
     }
     case 'missile': {
@@ -2089,7 +2209,7 @@ function shoot(r, p, w, t, mz, dir, fw, dist, dt) {
       hit.forEach((q, i) => { const o = Battle.robots.find(o => o.parts.includes(q)); if (o) hurt(o, q, w.dmg * (i ? .6 : 1), dir, r); });
       break;
     }
-    case 'piston': case 'emp': { if (p.cd > 0 || p.chg > 0) return; p.chg = w.kind === 'emp' ? .6 : .45; Sfx.play('charge', 100); break; }
+    case 'piston': case 'emp': case 'rail': case 'blink': { if (p.cd > 0 || p.chg > 0) return; p.chg = w.charge || .45; p.aimDir = dir.clone(); Sfx.play('charge', 100); break; }
     case 'mine': { if (p.cd > 0) return; reload(); addMine(r, p); break; }
     case 'cut': { cutFire(r, p, w, mz, dir, dt); break; }
     case 'mag': { if (p.cd > 0 || !t) return; reload(); magFire(r, p, w, t); break; }
@@ -2099,6 +2219,12 @@ function shoot(r, p, w, t, mz, dir, fw, dist, dt) {
       const pr = addProj('well', r, start, V().subVectors(dest, start).setLength(18), w); pr.dest = dest; Sfx.play('whoosh', 90);
       break;
     }
+    case 'tesla': { if (p.cd > 0) return; const h = partNear(r, p.wpos, w.range); if (!h) return; reload(); fxBolt([p.wpos.clone(), h.part.wpos.clone()]); Sfx.play('zap', 120); hurt(h.robot, h.part, w.dmg, dir, r); break; }
+    case 'repulse': { if (p.cd > 0) return; reload(); repulseFire(r, p, w); break; }
+    case 'overdrive': { if (p.cd > 0 || r.over > 0) return; reload(); r.over = 4; Sfx.play('charge', 100); break; }
+    case 'repair': { if (p.cd > 0 || r.regen > 0 || (!r.pilot && hullFrac(r) > .75)) return; reload(); r.regen = 4; Sfx.play('buy', 100); break; }
+    case 'cryo': { cryoFire(r, p, w, t, mz, dir, dt); break; }
+    case 'orb': { if (p.cd > 0 || !t) return; reload(); orbFire(r, p, w, t); break; }
     case 'well': {
       if (p.cd > 0) return; reload();
       const start = V(p.wpos.x, p.wpos.y + .8, p.wpos.z), dest = V(t.center.x, Math.max(1.6, t.center.y), t.center.z);
@@ -2157,6 +2283,7 @@ function projStep(dt) {
   const L = Battle.proj;
   for (let i = L.length - 1; i >= 0; i--) {
     const p = L[i], w = p.w; let dead = false; p.age += dt;
+    if (p.k === 'orb') { orbStep(p, dt); if (p.life <= 0) { fxSparks(p.pos, 14, .6, .8, 1); scene.remove(p.m); L.splice(i, 1); } continue; }
     if (p.k === 'well') {
       p.pos.addScaledVector(p.vel, dt); p.m.position.copy(p.pos); p.life -= dt; PA.emit(p.pos.x, p.pos.y, p.pos.z, rnd(-.6, .6), rnd(-.6, .6), rnd(-.6, .6), .3, .6, .1, .55, .4, 1, .9);
       if (p.pos.distanceTo(p.dest) < 1.3 || p.life <= 0) { (w.kind === 'flip' ? addZone : addWell)(p.pos, p.owner, w); scene.remove(p.m); L.splice(i, 1); }
@@ -2175,12 +2302,13 @@ function projStep(dt) {
     let h = segHit(p.owner, p.pos, _b); const wh = World.boxes.length ? worldRay(p.pos, _b) : null;
     if (wh && (!h || wh.t < h.t)) { dead = true; h = null; if (w.splash) blast(wh.point, w.splash, w.dmg, p.owner, null, null); else { fxSparks(wh.point, 3); hurtBox(wh.b, w.dmg); } }
     else if (h) {
-      dead = true; const dir = _d.clone();
+      dead = true; const dir = _d.clone(); if (w.pool) addPool(h.point, p.owner, w);
       if (h.shield) { shieldHit(h.robot, w.dmg, h.point); if (w.splash) fxExplosion(h.point, w.splash * .3, true); }
       else if (w.splash) blast(h.point, w.splash, w.dmg, p.owner, h.part, dir);
       else { fxSparks(h.point, 4); hurt(h.robot, h.part, w.dmg, dir, p.owner); }
     } else if (_b.y <= .05) {
       dead = true; _b.y = .05;
+      if (w.pool) addPool(_b, p.owner, w);
       if (w.splash) blast(_b.clone(), w.splash, w.dmg, p.owner, null, null); else PS.emit(_b.x, .15, _b.z, rnd(-1, 1), rnd(1, 2), rnd(-1, 1), .5 + rnd(.4), .3, 1.1, .34, .32, .3, .35, .3, 1.5);
     } else {
       p.pos.copy(_b); p.m.position.copy(_b); p.m.quaternion.setFromUnitVectors(ZV, _d); p.life -= dt;
@@ -2208,12 +2336,12 @@ function debrisTick(dt) {
 // ---------- loop ----------
 function simStep(dt) {
   Battle.time += dt; const R = Battle.robots, client = Net.role === 'client'; zoneTick(dt);
-  for (const r of R) if (r.alive) robotStep(r, dt);
+  for (const r of R) if (r.alive) { statusTick(r, dt); if (r.alive) robotStep(r, dt); }
   for (const r of R) if (r.alive) robotWorld(r);
   for (const r of R) if (r.alive) tentacles(r, dt);
   collisions();
   for (const r of R) if (r.alive) { fireWeapons(r, dt); if (r.alive) robotAnim(r, dt); }
-  projStep(dt); wellTick(dt); mineTick(dt);
+  projStep(dt); wellTick(dt); mineTick(dt); poolTick(dt);
   if (Net.role === 'host') netHostTick(dt);
   const alive = R.filter(r => r.alive);
   if (!client && !Battle.ended && (alive.length <= 1 || Battle.time >= Battle.limit)) {
@@ -2258,7 +2386,7 @@ function battleTick(dt) {
 // ---- e_main.js ----
 // Match flow, menu, piloting input and the frame loop.
 const INF = 1e9, fmtBudget = b => b >= 1e8 ? '∞' : (+b).toLocaleString('en-US');
-const Game = { state: 'menu', mode: 'local', arena: 'random', arenaNow: 'ground', sandbox: true, n: 2, buildTime: 180, budget: 1000, pilot: !matchMedia('(pointer: coarse)').matches, players: [], turn: -1,
+const Game = { state: 'menu', mode: 'local', arena: 'random', arenaNow: 'ground', sandbox: true, n: 2, buildTime: 180, budget: 1e9, pilot: !matchMedia('(pointer: coarse)').matches, players: [], turn: -1,
   slots: [{ name: 'Player One', human: true }, { name: 'Player Two', human: false }, { name: 'Player Three', human: false }] };
 const Show = { group: new T.Group(), spin: [] };
 
@@ -2301,7 +2429,6 @@ function initMenu() {
   seg($('#segTime'), [1, 2, 3, 4, 5].map(m => [m * 60, m + ' min']), () => Game.buildTime, v => { Game.buildTime = +v; });
   seg($('#segBudget'), [[500, '500'], [1000, '1,000'], [1800, '1,800'], [3000, '3,000'], [INF, '∞']], () => Game.budget, v => { Game.budget = +v; });
   seg($('#segPilot'), [['1', 'You drive'], ['0', 'Autopilot']], () => Game.pilot ? 1 : 0, v => { Game.pilot = v === '1'; });
-  seg($('#segParts'), [['0', 'Earn them'], ['1', 'All unlocked']], () => Game.sandbox ? 1 : 0, v => { Game.sandbox = v === '1'; });
   seg($('#segArena'), ARENAS, () => Game.arena, v => { Game.arena = v; });
   renderSlots();
   $('#btnStart').onclick = () => { Sfx.init(); Sfx.play('go'); netClose(); let first = true; Game.players = Game.slots.slice(0, Game.n).map((s, i) => { const p = { name: s.name.trim() || 'Player ' + (i + 1), human: s.human, design: null, saved: s.human && first }; if (s.human) first = false; return p; }); Game.turn = -1; nextTurn(); };

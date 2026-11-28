@@ -11,7 +11,7 @@ const Save = {
     } catch (e) {}
   },
   store() { try { localStorage.setItem('ironwright.v1', JSON.stringify(this.data)); } catch (e) {} },
-  owns(t) { return Game.sandbox || !has(UNLOCK, t) || this.data.owned.includes(t); },
+  owns() { return true; },   // locking is switched off for everyone; the unlock prices above are kept for later
   // A purchase either fully happens or does not happen at all.
   buy(t) { const c = UNLOCK[t]; if (!c || this.owns(t) || this.data.credits < c) return false; this.data.credits -= c; this.data.owned.push(t); this.store(); return true; },
   goal() { return Object.keys(UNLOCK).filter(t => !this.owns(t)).sort((a, b) => UNLOCK[a] - UNLOCK[b])[0] || null; }

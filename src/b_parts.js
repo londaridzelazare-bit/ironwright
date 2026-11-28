@@ -241,7 +241,7 @@ function computeStats(parts, doctrine) {
     if (d.w) {
       const w = d.w, q = w.dps || w.dmg * w.rof; dps += q;
       if (w.kind === 'melee' || w.kind === 'ram') melee += q;
-      else { ranged += q; maxR = Math.max(maxR, w.range); minR = Math.min(minR, w.range); if (w.cone < 170) { wx += v.x * q; wz += v.z * q; } }
+      else if (q > 0) { ranged += q; maxR = Math.max(maxR, w.range); minR = Math.min(minR, w.range); if (w.cone < 170) { wx += v.x * q; wz += v.z * q; } }
     }
   }
   if (lift > 0) lift += Math.min(wing, lift * .6);

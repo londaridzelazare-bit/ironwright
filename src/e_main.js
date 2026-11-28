@@ -1,6 +1,6 @@
 // Match flow, menu, piloting input and the frame loop.
 const INF = 1e9, fmtBudget = b => b >= 1e8 ? '∞' : (+b).toLocaleString('en-US');
-const Game = { state: 'menu', mode: 'local', arena: 'random', arenaNow: 'ground', sandbox: true, n: 2, buildTime: 180, budget: 1000, pilot: !matchMedia('(pointer: coarse)').matches, players: [], turn: -1,
+const Game = { state: 'menu', mode: 'local', arena: 'random', arenaNow: 'ground', sandbox: true, n: 2, buildTime: 180, budget: 1e9, pilot: !matchMedia('(pointer: coarse)').matches, players: [], turn: -1,
   slots: [{ name: 'Player One', human: true }, { name: 'Player Two', human: false }, { name: 'Player Three', human: false }] };
 const Show = { group: new T.Group(), spin: [] };
 
@@ -43,7 +43,6 @@ function initMenu() {
   seg($('#segTime'), [1, 2, 3, 4, 5].map(m => [m * 60, m + ' min']), () => Game.buildTime, v => { Game.buildTime = +v; });
   seg($('#segBudget'), [[500, '500'], [1000, '1,000'], [1800, '1,800'], [3000, '3,000'], [INF, '∞']], () => Game.budget, v => { Game.budget = +v; });
   seg($('#segPilot'), [['1', 'You drive'], ['0', 'Autopilot']], () => Game.pilot ? 1 : 0, v => { Game.pilot = v === '1'; });
-  seg($('#segParts'), [['0', 'Earn them'], ['1', 'All unlocked']], () => Game.sandbox ? 1 : 0, v => { Game.sandbox = v === '1'; });
   seg($('#segArena'), ARENAS, () => Game.arena, v => { Game.arena = v; });
   renderSlots();
   $('#btnStart').onclick = () => { Sfx.init(); Sfx.play('go'); netClose(); let first = true; Game.players = Game.slots.slice(0, Game.n).map((s, i) => { const p = { name: s.name.trim() || 'Player ' + (i + 1), human: s.human, design: null, saved: s.human && first }; if (s.human) first = false; return p; }); Game.turn = -1; nextTurn(); };

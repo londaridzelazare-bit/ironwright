@@ -189,7 +189,7 @@ function initNetUI() {
   $('#btnLobbyStart').onclick = () => { Sfx.play('go'); hostStartBuild(); };
   $('#btnLobbyLeave').onclick = () => { netClose(); toMenu(); netMsg('You left the room.'); };
   $('#btnCopy').onclick = () => {
-    const link = location.href.split('#')[0] + '#' + Net.code, done = () => { $('#btnCopy').textContent = 'Copied'; setTimeout(() => { $('#btnCopy').textContent = 'Copy invite link'; }, 1500); };
+    const link = location.origin + location.pathname.replace(/[^/]*$/, '') + '#' + Net.code, done = () => { $('#btnCopy').textContent = 'Copied'; setTimeout(() => { $('#btnCopy').textContent = 'Copy invite link'; }, 1500); };
     try { navigator.clipboard.writeText(link).then(done, () => netMsg(link)); } catch (e) { netMsg(link); }
   };
 }
