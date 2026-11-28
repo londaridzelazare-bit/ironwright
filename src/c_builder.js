@@ -32,8 +32,8 @@ function fitBudget(parts, budget) {
 function augment(parts, budget) {
   let st = computeStats(parts), cost = st.cost, tries = 0, shields = parts.filter(p => p.t === 'shield').length;
   const mode0 = st.mode, fly = mode0 === 'fly', light = fly || mode0 === 'hover', occ = new Set(parts.map(p => cellKey(p.x, p.y, p.z)));
-  const opts = light ? [['frame', 2], ['gun', 3], ['missile', 1.6], ['laser', 1.4], ['rotor', fly ? 2.5 : 0], ['wing', fly ? 1.5 : 0], ['hover', fly ? 0 : 2.5], ['flamer', .5], ['shield', .5]]
-    : [['armor', 3.5], ['frame', 1.5], ['gun', 3], ['missile', 1.4], ['cannon', 1.2], ['laser', 1.2], ['mortar', .8], ['shield', .7], ['spike', .7], ['saw', .5], ['flamer', .5]];
+  const opts = light ? [['frame', 2], ['gun', 3], ['missile', 1.6], ['laser', 1.4], ['rotor', fly ? 2.5 : 0], ['wing', fly ? 1.5 : 0], ['hover', fly ? 0 : 2.5], ['flamer', .5], ['shield', .5], ['cutter', .4], ['mag', .4], ['flip', .3]]
+    : [['armor', 3.5], ['frame', 1.5], ['gun', 3], ['missile', 1.4], ['cannon', 1.2], ['laser', 1.2], ['mortar', .8], ['shield', .7], ['spike', .7], ['saw', .5], ['flamer', .5], ['piston', .6], ['cutter', .6], ['mag', .5], ['flip', .4], ['arc', .6], ['well', .4], ['emp', .4], ['mine', .5]];
   const total = opts.reduce((s, o) => s + o[1], 0);
   while (tries++ < 200 && budget - cost >= 10 && parts.length < MAXPARTS - 2) {
     let r = Math.random() * total, t = null; for (const o of opts) { r -= o[1]; if (r <= 0) { t = o[0]; break; } } if (!t) continue;
@@ -157,7 +157,7 @@ function refreshSheet() {
   $('#sCost').textContent = `${S.cost} / ${fmtBudget(Builder.budget)}`; $('#sBar').style.width = clamp(S.cost / Builder.budget * 100, 0, 100) + '%';
   $('#sMass').textContent = S.mass.toFixed(1) + ' t'; $('#sHp').textContent = Math.round(S.hp);
   const tracked = D.parts.some(p => p.t === 'tread');
-  $('#sMode').textContent = S.mode === 'fly' ? 'Airborne' : S.mode === 'hover' ? 'Hovering' : S.mode === 'ground' ? (S.climb ? 'Climber' : S.legs ? 'Walker' : tracked ? 'Tracked' : 'Wheeled') : S.speed > 0 ? 'Jet sled' : 'Immobile';
+  $('#sMode').textContent = S.mode === 'fly' ? 'Airborne' : S.mode === 'hover' ? 'Hovering' : S.mode === 'ground' ? (S.legs ? 'Walker' : tracked ? 'Tracked' : 'Wheeled') : S.speed > 0 ? 'Jet sled' : 'Immobile';
   $('#sSpeed').textContent = S.speed.toFixed(1) + ' m/s'; $('#sDps').textContent = Math.round(S.dps) + ' /s';
   $('#sRange').textContent = S.maxRange ? S.maxRange + ' m' : S.melee ? 'Contact' : 'None';
   let warn = 'Battle ready.', fine = true;
@@ -165,8 +165,6 @@ function refreshSheet() {
   else if (S.hov > 0 && S.mode !== 'hover' && S.mode !== 'fly') { warn = `Pads carry ${S.hov} t. The machine weighs ${S.mass.toFixed(1)} t.`; fine = false; }
   else if (S.mode === 'static' && !S.speed) { warn = 'It cannot move. Add wheels, tracks, pads or rotors.'; fine = false; }
   else if (!S.dps) { warn = 'Unarmed. Add a weapon.'; fine = false; }
-  else if (S.legs && !S.climb) warn = S.legs < 4 ? 'Battle ready. Four or more legs would let it climb.' : `Battle ready, but too heavy to climb: legs carry ${S.legs * 5} t.`;
-  else if (S.climb) warn = 'Battle ready. It can climb walls.';
   const w = $('#sWarn'); w.textContent = warn; w.classList.toggle('fine', fine);
   for (const b of $$('.part')) { const t = b.dataset.t, lk = !Save.owns(t); b.classList.toggle('poor', PARTS[t].cost > left); b.classList.toggle('locked', lk); $('.pc', b).textContent = lk ? 'Unlock ' + UNLOCK[t] : PARTS[t].cost; }
 }

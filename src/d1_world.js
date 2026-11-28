@@ -1,46 +1,53 @@
-// Arenas: solid buildings and bridges, floors to stand on, hazards, and the limb logic that uses them
-// (wall climbing for legs, grabbing and anchoring for tentacles).
+// Arenas (empty themed stages) and limb logic. The solid-box code below (floors, walls, climbing, anchoring)
+// is kept but dormant: no current arena places any boxes.
 const World = { kind: 'ground', boxes: [], vents: [], group: null };
-const ARENAS = [['foundry', 'Neon Foundry'], ['ground', 'Proving Ground']];
+// Arenas are empty stages: the same flat ring every time, dressed as a different place.
+const ARENAS = [['random', 'Shuffle'], ['ground', 'Proving Ground'], ['meadow', 'Wild Meadow'], ['stone', 'Stone Ring'], ['sky', 'Sky Deck']];
+const THEMES = {
+  ground: { hor: [1, .76, .52], mid: [.5, .63, .8], zen: [.13, .24, .46], low: [.42, .38, .35], fog: [.92, .72, .52], far: 300, sun: [0xffd9ac, 3.6], hemi: [0xa8c2ec, 0x6a5847, .8], outer: 0x8c8274, rough: .66, edge: true },
+  meadow: { hor: [.80, .90, .98], mid: [.38, .62, .95], zen: [.10, .32, .78], low: [.36, .46, .28], fog: [.74, .86, .92], far: 340, sun: [0xfff1d2, 3.2], hemi: [0xbfe0ff, 0x4f6a33, .8], outer: 0x4f7232, rough: .95 },
+  stone: { hor: [.66, .68, .70], mid: [.45, .50, .56], zen: [.24, .29, .36], low: [.25, .25, .26], fog: [.58, .61, .64], far: 220, sun: [0xdfe6f0, 2.3], hemi: [0xb9c4d2, 0x4c4a47, 1.1], outer: 0x4a4b4e, rough: .85 },
+  sky: { hor: [.86, .93, 1], mid: [.30, .55, .98], zen: [.05, .18, .62], low: [.93, .96, 1], fog: [.9, .95, 1], far: 420, sun: [0xfff8ea, 2.9], hemi: [0xcfe6ff, 0xbfd6f2, .8], outer: null, rough: .45 },
+};
 const setArena = a => { Game.arena = ARENAS.some(x => x[0] === a) ? a : 'ground'; };
-
-function facadeMat(w, h, neon, seed) {
-  let s = seed; const rand = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  const mk = lit => canvasTex(256, 512, (g, W, H) => {
-    g.fillStyle = lit ? '#000' : '#23272e'; g.fillRect(0, 0, W, H);
-    const cols = Math.max(3, Math.round(w * 1.2)), rows = Math.max(4, Math.round(h * .8)), cw = W / cols, ch = H / rows;
-    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
-      const on = rand() < .3; if (!lit) { g.fillStyle = '#14171c'; g.fillRect(x * cw + cw * .18, y * ch + ch * .2, cw * .64, ch * .5); }
-      if (on) { g.fillStyle = rand() < .8 ? '#ffd9a0' : neon; g.globalAlpha = lit ? 1 : .9; g.fillRect(x * cw + cw * .18, y * ch + ch * .2, cw * .64, ch * .5); g.globalAlpha = 1; }
+const rollArena = () => Game.arena === 'random' ? pick(Object.keys(THEMES)) : Game.arena;
+function arenaTex(kind) {
+  if (kind === 'ground') return TEX.ground; if (TEX['a_' + kind]) return TEX['a_' + kind];
+  return TEX['a_' + kind] = canvasTex(1024, 1024, (g, w) => {
+    const c = w / 2, u = c / (RA + 3), R = Math.random, ring = (r, col, lw) => { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.arc(c, c, r * u, 0, 7); g.stroke(); };
+    if (kind === 'meadow') {
+      g.fillStyle = '#4d7530'; g.fillRect(0, 0, w, w);
+      for (let i = 0; i < 26000; i++) { const v = R(); g.fillStyle = `rgba(${40 + v * 70 | 0},${95 + v * 90 | 0},${30 + v * 40 | 0},.35)`; g.fillRect(R() * w, R() * w, 1 + R() * 2, 2 + R() * 5); }
+      for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(118,92,58,${.08 + R() * .1})`; g.beginPath(); g.ellipse(R() * w, R() * w, 20 + R() * 60, 12 + R() * 40, R() * 3, 0, 7); g.fill(); }   // bare earth
+      for (let i = 0; i < 500; i++) { g.fillStyle = R() < .5 ? 'rgba(255,255,255,.8)' : 'rgba(255,214,90,.85)'; g.fillRect(R() * w, R() * w, 2, 2); }   // flowers
+      ring(RA - 1.5, 'rgba(240,236,220,.8)', u * .3); ring(13, 'rgba(240,236,220,.35)', u * .14);
+    } else if (kind === 'stone') {
+      g.fillStyle = '#5c5d61'; g.fillRect(0, 0, w, w);
+      for (let y = 0, row = 0; y < w; row++) { const h = 60 + R() * 50; for (let x = row % 2 ? -40 : 0; x < w;) { const sw = 70 + R() * 90, v = 95 + R() * 55 | 0; g.fillStyle = `rgb(${v},${v + 1},${v + 5})`; g.fillRect(x + 2, y + 2, sw - 4, h - 4); x += sw; } y += h; }
+      for (let i = 0; i < 9000; i++) { const v = 40 + R() * 150 | 0; g.fillStyle = `rgba(${v},${v},${v},.06)`; g.fillRect(R() * w, R() * w, 2 + R() * 10, 2 + R() * 10); }
+      for (let i = 0; i < 50; i++) { g.fillStyle = `rgba(74,104,58,${.1 + R() * .12})`; g.beginPath(); g.arc(R() * w, R() * w, 10 + R() * 40, 0, 7); g.fill(); }   // moss
+      ring(RA - 1.5, 'rgba(30,30,34,.7)', u * .3); ring(13, 'rgba(30,30,34,.4)', u * .16); ring(4.6, 'rgba(30,30,34,.5)', u * .2);
+    } else {
+      g.fillStyle = '#c9ced8'; g.fillRect(0, 0, w, w);
+      for (let i = 0; i < 160; i++) { g.strokeStyle = `rgba(150,160,180,${.05 + R() * .1})`; g.lineWidth = 1 + R() * 3; g.beginPath(); let x = R() * w, y = R() * w; g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += (R() - .5) * 160; y += (R() - .5) * 160; g.lineTo(x, y); } g.stroke(); }   // marble veins
+      ring(RA - 1.5, 'rgba(190,150,70,.9)', u * .32); ring(RA - 3.2, 'rgba(60,90,160,.5)', u * .1); ring(13, 'rgba(190,150,70,.6)', u * .16); ring(4.6, 'rgba(60,90,160,.6)', u * .2);
+      g.strokeStyle = 'rgba(190,150,70,.35)'; g.lineWidth = u * .08; g.beginPath(); for (let a = 0; a < 12; a++) { const k = Math.cos(a * PI / 6), s = Math.sin(a * PI / 6); g.moveTo(c + k * 4.6 * u, c + s * 4.6 * u); g.lineTo(c + k * 13 * u, c + s * 13 * u); } g.stroke();
     }
-    g.fillStyle = neon; g.fillRect(0, H * .04, W, H * .012); g.fillRect(0, H * .5, W, H * .008);
-    if (!lit) { g.strokeStyle = 'rgba(0,0,0,.5)'; g.lineWidth = 2; for (let y = 0; y <= rows; y++) { g.beginPath(); g.moveTo(0, y * ch); g.lineTo(W, y * ch); g.stroke(); } }
   }, true);
-  return new T.MeshStandardMaterial({ map: mk(false), emissiveMap: mk(true), emissive: 0xffffff, emissiveIntensity: 1.6, roughness: .55, metalness: .6 });
-}
-function addBox(x0, x1, y0, y1, z0, z1, mat, opt) {
-  const b = Object.assign({ x0, x1, y0, y1, z0, z1, hp: 0, dead: false, i: World.boxes.length }, opt);
-  b.m = new T.Mesh(new T.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), mat); b.m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); b.m.castShadow = b.m.receiveShadow = true;
-  World.group.add(b.m); World.boxes.push(b); return b;
 }
 function buildArena(kind) {
+  if (!has(THEMES, kind)) kind = 'ground'; const t = THEMES[kind];
   if (World.group) scene.remove(World.group); World.group = new T.Group(); scene.add(World.group); World.boxes = []; World.vents = []; World.kind = kind;
-  const night = kind === 'foundry'; sun.intensity = night ? 1.3 : 3.6; hemi.intensity = night ? .55 : .8; for (const m of SKY) m.uniforms.dim.value = night ? .3 : 1;
-  scene.fog.color.setRGB(night ? .2 : .92, night ? .17 : .72, night ? .2 : .52);
-  if (!night) return;
-  const deck = new T.MeshStandardMaterial({ color: 0x3a3f47, metalness: .8, roughness: .5, roughnessMap: TEX.blotch }), neon = c => new T.MeshStandardMaterial({ color: 0x050505, emissive: c, emissiveIntensity: 3.2 });
-  // No overhangs anywhere: a wide podium, a narrower tower on top, two side blocks, two breakable skybridges at podium height.
-  addBox(-7, 7, 0, 9, -7, 7, facadeMat(14, 9, '#ff3d8b', 11)); addBox(-4, 4, 9, 21, -4, 4, facadeMat(8, 12, '#34e0ff', 23));
-  addBox(-20, -14, 0, 9, -3, 3, facadeMat(6, 9, '#34e0ff', 37)); addBox(14, 20, 0, 9, -3, 3, facadeMat(6, 9, '#ffb300', 53));
-  addBox(-14, -7, 8.5, 9, -1.6, 1.6, deck, { hp: 1100, bridge: true }); addBox(7, 14, 8.5, 9, -1.6, 1.6, deck, { hp: 1100, bridge: true });
-  for (const [x, c] of [[-10.5, 0xff3d8b], [10.5, 0xffb300]]) for (const z of [-1.6, 1.6]) { const r = new T.Mesh(new T.BoxGeometry(7, .12, .08), neon(c)); r.position.set(x, 9.5, z); World.group.add(r); const p = new T.Mesh(new T.BoxGeometry(7, .06, .06), deck); p.position.set(x, 9.25, z); World.group.add(p); }
-  const crown = new T.Mesh(new T.TorusGeometry(5.4, .12, 8, 4), neon(0x34e0ff)); crown.rotation.x = PI / 2; crown.rotation.z = PI / 4; crown.position.y = 21.3; World.group.add(crown);
-  const mast = new T.Mesh(new T.CylinderGeometry(.12, .2, 6, 8), deck); mast.position.y = 24; World.group.add(mast);
-  // Furnace vents: they glow before they blow.
-  for (const [x, z] of [[10, 11], [-10, 11], [10, -11], [-10, -11]]) {
-    const ring = new T.Mesh(new T.TorusGeometry(2.2, .16, 8, 28), deck); ring.rotation.x = PI / 2; ring.position.set(x, .08, z); World.group.add(ring);
-    const glow = new T.Mesh(new T.CircleGeometry(2.1, 28), new T.MeshStandardMaterial({ color: 0x120805, emissive: 0xff5a14, emissiveIntensity: 0 })); glow.rotation.x = -PI / 2; glow.position.set(x, .05, z); World.group.add(glow);
-    World.vents.push({ x, z, glow, t: World.vents.length * 1.9 });
+  for (const m of SKY) { const u = m.uniforms; u.hor.value.fromArray(t.hor); u.mid.value.fromArray(t.mid); u.zen.value.fromArray(t.zen); u.low.value.fromArray(t.low); }
+  scene.fog.color.setRGB(t.fog[0], t.fog[1], t.fog[2]); scene.fog.far = t.far;
+  sun.color.set(t.sun[0]); sun.intensity = t.sun[1]; hemi.color.set(t.hemi[0]); hemi.groundColor.set(t.hemi[1]); hemi.intensity = t.hemi[2];
+  const gm = Stage.ground.material; gm.map = arenaTex(kind); gm.roughness = t.rough; gm.needsUpdate = true;
+  Stage.outer.visible = t.outer !== null; if (t.outer !== null) Stage.outer.material.color.set(t.outer);
+  for (const m of Stage.edge) m.visible = !!t.edge;
+  const old = Stage.env; Stage.env = Stage.pm.fromScene(Stage.es, .03); scene.environment = Stage.env.texture; if (old) old.dispose();   // reflections follow the new sky
+  if (kind === 'sky') {   // the deck floats: a rim under the disc and a floor of cloud far below
+    const rim = new T.Mesh(new T.CylinderGeometry(RA + 3, RA - 5, 7, 72, 1, true), new T.MeshStandardMaterial({ color: 0xc9ced6, roughness: .6, metalness: .1 })); rim.position.y = -3.52; World.group.add(rim);
+    const sea = new T.Mesh(new T.CircleGeometry(1400, 48), new T.MeshBasicMaterial({ color: 0xffffff })); sea.rotation.x = -PI / 2; sea.position.y = -70; World.group.add(sea);
   }
 }
 function floorAt(x, z, y) { let f = 0; for (const b of World.boxes) if (!b.dead && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.y1 <= y + .7 && b.y1 > f) f = b.y1; return f; }

@@ -115,21 +115,20 @@ function merge(geos) {
 
 // ---------- scene ----------
 let renderer, scene, camera, sun, hemi, plinth, flash, canvas, PA, PS;
-const SKY = [];
+const SKY = [], Stage = {};
 function skyMaterial() {
   const m = new T.ShaderMaterial({
-    side: T.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: SUN_DIR }, dim: { value: 1 } },
+    side: T.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: SUN_DIR }, dim: { value: 1 }, hor: { value: V(1, .76, .52) }, mid: { value: V(.5, .63, .8) }, zen: { value: V(.13, .24, .46) }, low: { value: V(.42, .38, .35) } },
     vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `varying vec3 d;uniform vec3 sun;uniform float dim;
+    fragmentShader: `varying vec3 d;uniform vec3 sun,hor,mid,zen,low;uniform float dim;
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
       float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*noise(p);p=p*2.03+7.;a*=.5;}return s;}
       void main(){vec3 n=normalize(d);float h=n.y;
-      vec3 hor=vec3(1.,.76,.52),mid=vec3(.50,.63,.80),zen=vec3(.13,.24,.46);
       vec3 c=mix(hor,mid,smoothstep(0.,.26,h));c=mix(c,zen,smoothstep(.16,.95,h));
       float s=max(dot(n,sun),0.);
       if(h>0.){float cl=smoothstep(.46,.82,fbm(n.xz/(h+.14)*1.15+vec2(3.,1.)))*smoothstep(0.,.1,h);vec3 cc=mix(vec3(1.,.84,.68),vec3(.80,.83,.90),smoothstep(0.,.55,h))+vec3(1.,.55,.25)*pow(s,4.)*.5;c=mix(c,cc,cl*.72);}
-      c=mix(vec3(.42,.38,.35),c,smoothstep(-.1,0.,h));
+      c=mix(low,c,smoothstep(-.1,0.,h));
       c+=vec3(1.,.70,.40)*(pow(s,5.)*.4+pow(s,120.)*2.4);
       gl_FragColor=vec4(c*dim,1.);
       #include <tonemapping_fragment>
@@ -148,7 +147,7 @@ function initScene() {
   initTextures(); initMaterials();
   scene.add(new T.Mesh(new T.SphereGeometry(900, 32, 16), skyMaterial()));
   const pm = new T.PMREMGenerator(renderer), es = new T.Scene(); es.add(new T.Mesh(new T.SphereGeometry(50, 32, 16), skyMaterial()));
-  scene.environment = pm.fromScene(es, .03).texture; pm.dispose();
+  Stage.pm = pm; Stage.es = es; Stage.env = pm.fromScene(es, .03); scene.environment = Stage.env.texture;
 
   sun = new T.DirectionalLight(0xffd9ac, 3.6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.camera.near = 10; sun.shadow.camera.far = 220; sun.shadow.bias = -.0004; sun.shadow.normalBias = .05;
@@ -156,20 +155,20 @@ function initScene() {
   flash = new T.PointLight(0xffb060, 0, 60, 2); scene.add(flash);
 
   const ground = new T.Mesh(new T.CircleGeometry(RA + 3, 96), new T.MeshStandardMaterial({ map: TEX.ground, roughness: .66, roughnessMap: TEX.blotch, metalness: 0 }));
-  ground.rotation.x = -PI / 2; ground.receiveShadow = true; scene.add(ground);
+  ground.rotation.x = -PI / 2; ground.receiveShadow = true; scene.add(ground); Stage.ground = ground;
   const outer = new T.Mesh(new T.RingGeometry(RA + 2.5, 900, 96, 1), new T.MeshStandardMaterial({ color: 0x8c8274, roughness: .96 }));
-  outer.rotation.x = -PI / 2; outer.position.y = -.02; outer.receiveShadow = true; scene.add(outer);
+  outer.rotation.x = -PI / 2; outer.position.y = -.02; outer.receiveShadow = true; scene.add(outer); Stage.outer = outer;
   const wall = new T.Mesh(lathe([[RA + 3.4, 0], [RA + 3, 1.25], [RA + 1.3, 1.25], [RA + 1, 1], [RA + .9, 0]], 96), new T.MeshStandardMaterial({ color: 0x3a3d43, roughness: .7, metalness: .3, roughnessMap: TEX.blotch }));
-  wall.castShadow = wall.receiveShadow = true; scene.add(wall);
+  wall.castShadow = wall.receiveShadow = true; scene.add(wall); Stage.edge = [wall];
   const rail = new T.Mesh(new T.TorusGeometry(RA + 1.15, .09, 8, 128), new T.MeshStandardMaterial({ color: 0xc9a45a, metalness: 1, roughness: .35 }));
-  rail.rotation.x = PI / 2; rail.position.y = 1.3; scene.add(rail);
+  rail.rotation.x = PI / 2; rail.position.y = 1.3; scene.add(rail); Stage.edge.push(rail);
   const pyl = [], lamp = [];
   for (let i = 0; i < 12; i++) {
     const a = i / 12 * 2 * PI + PI / 12, x = Math.cos(a) * (RA + 2.2), z = Math.sin(a) * (RA + 2.2);
     pyl.push(tr(rbox(.9, 9, .9, .12), x, 4.5, z, 0, -a, 0)); lamp.push(tr(rbox(.5, 1.6, .5, .1), x, 9.3, z, 0, -a, 0));
   }
-  const pm2 = new T.Mesh(merge(pyl), MAT.dark); pm2.castShadow = true; scene.add(pm2);
-  scene.add(new T.Mesh(merge(lamp), new T.MeshStandardMaterial({ color: 0x111111, emissive: 0xffd9a0, emissiveIntensity: 3 })));
+  const pm2 = new T.Mesh(merge(pyl), MAT.dark); pm2.castShadow = true; scene.add(pm2); Stage.edge.push(pm2);
+  const lm = new T.Mesh(merge(lamp), new T.MeshStandardMaterial({ color: 0x111111, emissive: 0xffd9a0, emissiveIntensity: 3 })); scene.add(lm); Stage.edge.push(lm);
 
   // Build plinth: a 9 x 9 bench with the front marked by a brass arrow.
   plinth = new T.Group();
@@ -283,6 +282,10 @@ const Sfx = {
       case 'strain': this.tone(.3, 170 + Math.random() * 30, 270, .06, 'sawtooth'); break;
       case 'snap': this.noise(.25, 4000, 300, .6); this.tone(.2, 900, 80, .2, 'square'); break;
       case 'crash': this.noise(1.6, 900, 50, 1); this.tone(.9, 70, 25, .7); break;
+      case 'charge': this.tone(.45, 120, 900, .12, 'sawtooth'); break;
+      case 'slam': this.noise(.7, 800, 45, 1); this.tone(.5, 110, 30, .8); break;
+      case 'mag': this.tone(.3, 90, 520, .16, 'square'); this.noise(.18, 2500, 600, .25, 'bandpass'); break;
+      case 'cut': this.noise(.2, 5200, 3600, .12, 'bandpass'); this.tone(.2, 2300, 2500, .03, 'sawtooth'); break;
       case 'tick': this.tone(.06, 880, 880, .12); break;
       case 'go': this.tone(.5, 660, 1320, .2, 'triangle'); break;
     }

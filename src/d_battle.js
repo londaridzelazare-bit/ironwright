@@ -1,5 +1,5 @@
 // Battle: autonomous machines, per-part damage, projectiles, debris and effects.
-const Battle = { on: false, robots: [], proj: [], debris: [], scorch: [], wells: [], bolts: [], chase: null, paid: false, time: 0, count: 0, over: 0, ended: false, shown: false, winner: null, timeout: false, speed: 1, slow: 0, sdt: 0, limit: 150, cardT: 0 };
+const Battle = { on: false, robots: [], proj: [], debris: [], scorch: [], wells: [], bolts: [], zones: [], mines: [], chase: null, paid: false, time: 0, count: 0, over: 0, ended: false, shown: false, winner: null, timeout: false, speed: 1, slow: 0, sdt: 0, limit: 150, cardT: 0 };
 const _a = V(), _b = V(), _c = V(), _d = V(), _e = V(), _sd = V(), _q = new T.Quaternion(), _q2 = new T.Quaternion(), _rq = new T.Quaternion();
 
 function shieldMat(color) {
@@ -10,11 +10,11 @@ function shieldMat(color) {
 }
 function makeRobot(entry, idx) {
   const D = entry.design, r = { idx, name: D.name, owner: entry.owner, design: D, alive: true, root: new T.Group(), tilt: new T.Group(), parts: [], pos: V(), vel: V(), yaw: 0, dealt: 0, lost: 0,
-    shield: 0, shieldMax: 0, shieldCd: 0, shieldFlash: 0, target: null, retarget: 0, orbit: idx % 2 ? 1 : -1, alt: 6 + idx * 1.3, center: V(), throttle: 0, fspeed: 0, push: V(), stun: 0, pilot: !!entry.pilot, local: !!entry.local, human: !!entry.human, keys: entry.keys | 0, pid: entry.pid || null, inp: { f: 0, t: 0, fire: false, u: 0, g: false, a: false, rl: 0 }, wall: null, wallCd: 0, slide: 0, slideYaw: 0, slideAge: 0, slideBox: null, slideSign: 1, noLos: 0, fling: null, air: false, roped: false, tnCd: 0, up: V(0, 1, 0), stepping: 0, maxStep: 1, aiAnchor: null, hex: '#' + new T.Color(D.paint).getHexString() };
+    shield: 0, shieldMax: 0, shieldCd: 0, shieldFlash: 0, target: null, retarget: 0, orbit: idx % 2 ? 1 : -1, alt: 6 + idx * 1.3, center: V(), throttle: 0, fspeed: 0, push: V(), stun: 0, pilot: !!entry.pilot, local: !!entry.local, human: !!entry.human, keys: entry.keys | 0, pid: entry.pid || null, inp: { f: 0, t: 0, fire: false, u: 0, g: false, a: false, rl: 0, p: false }, grav: 1, jam: 0, wall: null, wallCd: 0, slide: 0, slideYaw: 0, slideAge: 0, slideBox: null, slideSign: 1, noLos: 0, fling: null, air: false, roped: false, tnCd: 0, up: V(0, 1, 0), stepping: 0, maxStep: 1, aiAnchor: null, hex: '#' + new T.Color(D.paint).getHexString() };
   r.root.add(r.tilt);
   for (const p of D.parts) {
     const def = PARTS[p.t], node = makePartNode(p.t, D); node.quaternion.copy(DIR_Q[p.d]); r.tilt.add(node);
-    const q = { t: p.t, x: p.x, y: p.y, z: p.z, d: p.d, hp: def.hp, def, node, cd: Math.random() * .6, aimT: 0, aimPart: null, wpos: V(), beam: null }; r.parts.push(q); if (p.t === 'core') r.core = q;
+    const q = { t: p.t, x: p.x, y: p.y, z: p.z, d: p.d, hp: def.hp, def, node, cd: Math.random() * .6, aimT: 0, aimPart: null, wpos: V(), beam: null, chg: 0, heat: 0, cutOn: null }; r.parts.push(q); if (p.t === 'core') r.core = q;
   }
   r.pivotY = r.core.y; restat(r); r.hp0 = r.stats.hp; r.n0 = r.parts.length; r.shield = r.shieldMax;
   if (!GEO.bubble) GEO.bubble = new T.SphereGeometry(1, 36, 22);
@@ -34,12 +34,13 @@ function robotWorld(r) {
 }
 function battleClear() {
   for (const r of Battle.robots) { scene.remove(r.root, r.bubble); for (const p of r.parts) if (p.beam) scene.remove(p.beam); }
+  for (const z of Battle.zones) scene.remove(z.m); Battle.zones = []; for (const m of Battle.mines) scene.remove(m.m); Battle.mines = [];
   for (const g of Battle.wells) scene.remove(g.m); for (const b of Battle.bolts) { scene.remove(b.m); b.m.geometry.dispose(); } Battle.wells = []; Battle.bolts = []; Battle.chase = null;
   for (const p of Battle.proj) scene.remove(p.m); for (const d of Battle.debris) scene.remove(d.n); for (const s of Battle.scorch) scene.remove(s);
   Battle.robots = []; Battle.proj = []; Battle.debris = []; Battle.scorch = []; Battle.on = false; flash.intensity = 0; $('#count').textContent = '';
 }
 function battleStart(entries) {
-  battleClear(); buildArena(Game.arena); Object.assign(Battle, { on: true, time: 0, count: 3.6, over: 0, ended: false, shown: false, winner: null, timeout: false, slow: 0, cardT: 0, paid: false }); Net.ev = []; Net.cpT = 0; Net.lastIn = '';
+  battleClear(); buildArena(Game.arenaNow || 'ground'); Object.assign(Battle, { on: true, time: 0, count: 3.6, over: 0, ended: false, shown: false, winner: null, timeout: false, slow: 0, cardT: 0, paid: false }); Net.ev = []; Net.cpT = 0; Net.lastIn = '';
   const n = entries.length;
   entries.forEach((e, i) => {
     const r = makeRobot(e, i), a = i / n * 2 * PI + PI / 2; r.pos.set(Math.cos(a) * 17, 0, Math.sin(a) * 17); r.yaw = Math.atan2(-r.pos.x, -r.pos.z);
@@ -143,7 +144,7 @@ function pickAlive(r) { const l = r.parts.filter(p => !p.dead); return l.length 
 // ---------- machine brain and motion ----------
 function robotStep(r, dt) {
   const S = r.stats, P = r.pilot ? r.inp : null;
-  if (r.stun > 0) r.stun -= dt;
+  if (r.stun > 0) r.stun -= dt; if (r.jam > 0) r.jam -= dt;
   const slow = r.stun > 0 ? .4 : 1, sp = S.speed * slow, tn = S.turn * slow;
   r.push.multiplyScalar(Math.exp(-3 * dt)); r.retarget -= dt; r.wallCd -= dt; if ((r.slideAge += dt) > 2.5) r.slideBox = null;
   if (!r.target || !r.target.alive || r.retarget <= 0) {
@@ -190,7 +191,7 @@ function robotStep(r, dt) {
   let vy = r.vel.y;
   if (S.mode === 'fly') { const altT = Math.max(fl + 1.2, P || !t || S.pref !== 0 ? r.alt : Math.max(.4, t.center.y + .2 - r.coreH)); vy = lerp(vy, clamp((altT - r.pos.y) * 1.6, -7, 2 + 6 * (S.lift / S.mass - 1)) + r.push.y, damp(3, dt)); }
   else if (S.mode === 'hover') { const altT = fl + .7 + Math.sin(Battle.time * 2 + r.idx) * .12; vy = lerp(vy, clamp((altT - r.pos.y) * 4, -8, 4), damp(5, dt)); }
-  else vy -= 28 * dt;
+  else vy -= 28 * dt * r.grav;
   if (!r.air) { const k = damp(S.mode === 'ground' ? S.accel * 1.6 : S.accel, dt); r.vel.x = lerp(r.vel.x, wx, k); r.vel.z = lerp(r.vel.z, wz, k); }
   else if (P && r.roped) { r.vel.x += fx * P.f * 10 * dt; r.vel.z += fz * P.f * 10 * dt; }   // pump the swing
   if (r.fling) { if (!r.air) r.fling = null; else if (r.pos.y >= r.fling.y) { r.vel.x = r.fling.x; r.vel.z = r.fling.z; r.fling = null; } }
@@ -257,28 +258,33 @@ function collisions() {
 }
 
 // ---------- weapons ----------
-const LOS_KIND = { bullet: 1, shell: 1, beam: 1, flame: 1, arc: 1 }, FREE_FIRE = { bullet: 1, shell: 1, beam: 1, flame: 1 };
+const LOS_KIND = { bullet: 1, shell: 1, beam: 1, flame: 1, arc: 1, cut: 1 }, FREE_FIRE = { bullet: 1, shell: 1, beam: 1, flame: 1, cut: 1, piston: 1, emp: 1, mine: 1 };
 function fireWeapons(r, dt) {
   r.tilt.getWorldQuaternion(_rq); const trigger = r.pilot ? r.inp.fire : true; let sawClear = false, sawBlocked = false;
   for (const p of r.parts) {
     if (p.dead) continue; const w = p.def.w; if (!w) continue; if (p.beam) p.beam.visible = false;
     const t = r.target && r.target.alive ? r.target : null, fw = _a.copy(DIRS[p.d]).applyQuaternion(_rq), u = p.node.userData;
+    if (p.chg > 0) {   // a piston winding up: sparks gather at the ram, then it fires whether or not the trigger is still held
+      p.chg -= dt; PA.emit(p.wpos.x + rnd(-1, 1), p.wpos.y + rnd(-1, 1), p.wpos.z + rnd(-1, 1), 0, 0, 0, .12, .5, .1, 1, .8, .4, .9);
+      if (p.chg <= 0) { p.cd = 1 / w.rof; (w.kind === 'emp' ? empFire : pistonFire)(r, p, fw.clone()); } continue;
+    }
     if (w.kind === 'melee' || w.kind === 'ram') {
       const melee = w.kind === 'melee', h = partNear(r, _b.copy(p.wpos).addScaledVector(fw, melee ? .8 : .85), melee ? 1 : .9);
       if (h) { let dm = w.dps; if (!melee) dm += 15 * _c.subVectors(r.vel, h.robot.vel).length(); if (Math.random() < dt * 28) fxSparks(h.part.wpos, 3); Sfx.play('grind', 75); hurt(h.robot, h.part, dm * dt, fw, r); }
       continue;
     }
+    if (r.jam > 0) { if (Math.random() < dt * 5) fxSparks(p.wpos, 1, .6, .8, 1); continue; }   // jammed by an EMP
     p.cd -= dt; let aimed = false, onTarget = false;
     if (t) {
-      p.aimT -= dt; if (!p.aimPart || p.aimPart.dead || p.aimT <= 0) { p.aimT = 2 + Math.random() * 2; p.aimPart = Math.random() < .35 ? t.core : pickAlive(t); }
+      p.aimT -= dt; if (!p.aimPart || p.aimPart.dead || p.aimT <= 0) { p.aimT = 2 + Math.random() * 2; p.aimPart = w.kind === 'cut' ? pickLimb(t) : Math.random() < .35 ? t.core : pickAlive(t); if (w.kind === 'cut') p.aimT = 6; }
       const tp = _c.copy(p.aimPart.wpos); let dist = tp.distanceTo(p.wpos);
       if (w.speed && w.kind !== 'missile') { tp.addScaledVector(t.vel, dist / w.speed); dist = tp.distanceTo(p.wpos); }
       const dir = _d.subVectors(tp, p.wpos).divideScalar(dist || 1), inCone = fw.dot(dir) >= Math.cos(w.cone * PI / 180) - 1e-6, inRange = dist <= w.range && dist >= (w.minRange || 0);
       if (inCone && u.aim) { aimed = true; _q.copy(_rq).multiply(DIR_Q[p.d]).invert(); _e.copy(dir).applyQuaternion(_q); _q2.setFromUnitVectors(ZV, _e); u.aim.quaternion.slerp(_q2, damp(12, dt)); }
-      if (inCone && inRange) { onTarget = true; const los = r.pilot || !World.boxes.length || !LOS_KIND[w.kind] ? null : worldRay(p.wpos, tp); if (los && !los.b.hp) sawBlocked = true; else sawClear = true; if (trigger && (!los || los.b.hp)) shoot(r, p, w, t, V().copy(p.wpos).addScaledVector(dir, p.def.muzzle || .8), dir.clone(), fw.clone(), dist, dt); }
+      if (inCone && inRange) { onTarget = true; const los = r.pilot || !World.boxes.length || !LOS_KIND[w.kind] ? null : worldRay(p.wpos, tp); if (los && !los.b.hp) sawBlocked = true; else sawClear = true; if ((w.power ? !r.pilot || r.inp.p : trigger) && (!los || los.b.hp)) shoot(r, p, w, t, V().copy(p.wpos).addScaledVector(dir, p.def.muzzle || .8), dir.clone(), fw.clone(), dist, dt); }
     }
     // A pilot holding the trigger fires straight ahead even with nothing in the arc: that is how a rear-facing flame jet becomes a booster.
-    if (!onTarget && r.pilot && r.inp.fire && FREE_FIRE[w.kind]) { const f = fw.clone(); shoot(r, p, w, null, V().copy(p.wpos).addScaledVector(f, p.def.muzzle || .8), f, f, w.range, dt); }
+    if (!onTarget && r.pilot && (w.power ? r.inp.p : r.inp.fire) && FREE_FIRE[w.kind]) { const f = fw.clone(); shoot(r, p, w, null, V().copy(p.wpos).addScaledVector(f, p.def.muzzle || .8), f, f, w.range, dt); }
     if (!aimed && u.aim) u.aim.quaternion.slerp(QI, damp(3, dt));
   }
   r.noLos = sawClear ? 0 : sawBlocked ? r.noLos + dt : Math.max(0, r.noLos - dt * .5);
@@ -337,6 +343,16 @@ function shoot(r, p, w, t, mz, dir, fw, dist, dt) {
       }
       fxBolt(pts); Sfx.play('zap', 60); t.stun = Math.max(t.stun, w.stun);
       hit.forEach((q, i) => { const o = Battle.robots.find(o => o.parts.includes(q)); if (o) hurt(o, q, w.dmg * (i ? .6 : 1), dir, r); });
+      break;
+    }
+    case 'piston': case 'emp': { if (p.cd > 0 || p.chg > 0) return; p.chg = w.kind === 'emp' ? .6 : .45; Sfx.play('charge', 100); break; }
+    case 'mine': { if (p.cd > 0) return; reload(); addMine(r, p); break; }
+    case 'cut': { cutFire(r, p, w, mz, dir, dt); break; }
+    case 'mag': { if (p.cd > 0 || !t) return; reload(); magFire(r, p, w, t); break; }
+    case 'flip': {
+      if (p.cd > 0 || !t || t.stats.mode === 'hover') return; reload();
+      const start = V(p.wpos.x, p.wpos.y + .8, p.wpos.z), dest = V(t.pos.x, floorAt(t.pos.x, t.pos.z, t.pos.y + 1) + 1, t.pos.z);
+      const pr = addProj('well', r, start, V().subVectors(dest, start).setLength(18), w); pr.dest = dest; Sfx.play('whoosh', 90);
       break;
     }
     case 'well': {
@@ -399,9 +415,10 @@ function projStep(dt) {
     const p = L[i], w = p.w; let dead = false; p.age += dt;
     if (p.k === 'well') {
       p.pos.addScaledVector(p.vel, dt); p.m.position.copy(p.pos); p.life -= dt; PA.emit(p.pos.x, p.pos.y, p.pos.z, rnd(-.6, .6), rnd(-.6, .6), rnd(-.6, .6), .3, .6, .1, .55, .4, 1, .9);
-      if (p.pos.distanceTo(p.dest) < 1.3 || p.life <= 0) { addWell(p.pos, p.owner, w); scene.remove(p.m); L.splice(i, 1); }
+      if (p.pos.distanceTo(p.dest) < 1.3 || p.life <= 0) { (w.kind === 'flip' ? addZone : addWell)(p.pos, p.owner, w); scene.remove(p.m); L.splice(i, 1); }
       continue;
     }
+    if (p.k === 'slug') p.vel.y -= 5 * dt;
     if (p.k === 'bomb') { p.vel.y -= 22 * dt; if (Math.random() < dt * 30) PS.emit(p.pos.x, p.pos.y, p.pos.z, 0, .3, 0, .5 + rnd(.4), .3, .9, .25, .25, .25, .3); }
     else if (p.k === 'missile') {
       const t = p.target, sp = Math.min(w.speed * 1.25, p.vel.length() + 30 * dt);
@@ -446,13 +463,13 @@ function debrisTick(dt) {
 
 // ---------- loop ----------
 function simStep(dt) {
-  Battle.time += dt; const R = Battle.robots, client = Net.role === 'client';
+  Battle.time += dt; const R = Battle.robots, client = Net.role === 'client'; zoneTick(dt);
   for (const r of R) if (r.alive) robotStep(r, dt);
   for (const r of R) if (r.alive) robotWorld(r);
   for (const r of R) if (r.alive) tentacles(r, dt);
   collisions();
   for (const r of R) if (r.alive) { fireWeapons(r, dt); if (r.alive) robotAnim(r, dt); }
-  projStep(dt); wellTick(dt); ventTick(dt);
+  projStep(dt); wellTick(dt); mineTick(dt);
   if (Net.role === 'host') netHostTick(dt);
   const alive = R.filter(r => r.alive);
   if (!client && !Battle.ended && (alive.length <= 1 || Battle.time >= Battle.limit)) {
