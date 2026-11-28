@@ -53,7 +53,7 @@ function netJoin() {
   });
   peer.on('error', e => { if (Net.peer !== peer) return; clearTimeout(to); const was = Net.phase; netClose(); if (was !== 'idle') toMenu(); netMsg(e.type === 'peer-unavailable' ? 'No room with that code. Check it and try again.' : NO_NET); });
 }
-function netLobbyCast() { netSendAll({ t: 'lobby', players: Net.players, time: Game.buildTime, budget: Game.budget, ai: Net.addAI }); showLobby(); }
+function netLobbyCast() { netSendAll({ t: 'lobby', players: Net.players, time: Game.buildTime, budget: Game.budget, ai: Net.addAI, arena: Game.arena }); showLobby(); }
 function hostDrop(c) {
   Net.conns = Net.conns.filter(x => x !== c); const i = Net.players.findIndex(p => p.id === c.peer); if (i < 0) return;
   if (Net.phase === 'lobby') { Net.players.splice(i, 1); netLobbyCast(); }
@@ -63,17 +63,17 @@ function hostHandle(c, m) {
   if (!m || typeof m !== 'object') return; const pl = Net.players.find(p => p.id === c.peer);
   if (m.t === 'hello') { if (Net.phase !== 'lobby' || Net.players.length >= 3) { c.send({ t: 'full' }); return; } if (!pl) { Net.players.push({ id: c.peer, name: cleanName(m.name) }); netLobbyCast(); } }
   else if (m.t === 'design' && pl && Net.phase === 'build') { Net.designs[pl.id] = sanitizeDesign(m.design, Game.budget); netBuildProgress(); }
-  else if (m.t === 'in' && pl && Battle.on) { const r = Battle.robots.find(r => r.pid === pl.id); if (r && r.pilot) { const i = r.inp; i.f = clamp(+m.f || 0, -1, 1); i.t = clamp(+m.tn || 0, -1, 1); i.fire = !!m.fire; i.u = clamp(+m.u || 0, -1, 1); } }
+  else if (m.t === 'in' && pl && Battle.on) { const r = Battle.robots.find(r => r.pid === pl.id); if (r && r.pilot) { const i = r.inp; i.f = clamp(+m.f || 0, -1, 1); i.t = clamp(+m.tn || 0, -1, 1); i.fire = !!m.fire; i.u = clamp(+m.u || 0, -1, 1); i.g = !!m.g; i.a = !!m.a; i.rl = clamp(+m.rl || 0, -1, 1); } }
 }
 function clientHandle(m) {
   if (!m || typeof m !== 'object') return;
   const roster = l => (Array.isArray(l) ? l : []).slice(0, 3).map(p => ({ id: String(p && p.id), name: cleanName(p && p.name) }));
   switch (m.t) {
     case 'full': netClose(); netMsg('That room is full or already playing.'); break;
-    case 'lobby': Net.players = roster(m.players); Net.phase = 'lobby'; Game.buildTime = clamp(+m.time || 180, 30, 600); Game.budget = Math.max(100, +m.budget || 1000); Net.addAI = !!m.ai; showLobby(); break;
+    case 'lobby': Net.players = roster(m.players); Net.phase = 'lobby'; Game.buildTime = clamp(+m.time || 180, 30, 600); Game.budget = Math.max(100, +m.budget || 1000); Net.addAI = !!m.ai; setArena(m.arena); showLobby(); break;
     case 'build': Net.players = roster(m.players); Net.phase = 'build'; Game.buildTime = clamp(+m.time || 180, 30, 600); Game.budget = Math.max(100, +m.budget || 1000); enterOnlineBuild(); break;
     case 'ready': if (Game.state === 'pass') $('#passText').textContent = waitText(+m.n || 0, +m.of || 0); break;
-    case 'fight': if (Array.isArray(m.entries)) { Net.phase = 'fight'; onlineFight(m.entries.slice(0, 3).map(e => ({ design: sanitizeDesign(e && e.design, 1e9), owner: cleanName(e && e.owner), pid: String(e && e.pid), human: !!(e && e.human) })), !!m.pilot); } break;
+    case 'fight': if (Array.isArray(m.entries)) { Net.phase = 'fight'; setArena(m.arena); onlineFight(m.entries.slice(0, 3).map(e => ({ design: sanitizeDesign(e && e.design, 1e9), owner: cleanName(e && e.owner), pid: String(e && e.pid), human: !!(e && e.human) })), !!m.pilot); } break;
     case 'cp': applyCheckpoint(m); break;
     case 'ev': applyEvents(m.e); break;
     case 'end': if (Battle.on && !Battle.shown) { Battle.winner = Battle.robots[m.w] || null; Battle.timeout = !!m.timeout; Battle.ended = Battle.shown = true; showResults(); } break;
@@ -85,7 +85,7 @@ function showLobby() {
   const ul = $('#lobbyPlayers'); ul.textContent = '';
   Net.players.forEach((p, i) => { const li = document.createElement('div'); li.className = 'slot'; const dot = document.createElement('i'); dot.className = 'dot'; dot.style.background = '#' + new T.Color(PAINTS[i][1]).getHexString(); const b = document.createElement('span'); b.textContent = p.name + (p.id === Net.myId ? ' (you)' : '') + (i === 0 ? ' · host' : ''); li.append(dot, b); ul.append(li); });
   const mins = Game.buildTime / 60, n = Net.players.length + (Net.addAI && Net.players.length < 3 ? 1 : 0);
-  $('#lobbyRules').textContent = `${mins} minute${mins > 1 ? 's' : ''} to build · ${fmtBudget(Game.budget)} credits of parts` + (Net.addAI ? ' · one AI contender joins' : '');
+  $('#lobbyRules').textContent = `${mins} minute${mins > 1 ? 's' : ''} to build · ${fmtBudget(Game.budget)} credits of parts \u00b7 ${ARENAS.find(a => a[0] === Game.arena)[1]}` + (Net.addAI ? ' · one AI contender joins' : '');
   $('#lobbyAiRow').hidden = !host; $('#btnLobbyStart').hidden = !host; $('#btnLobbyStart').disabled = n < 2;
   for (const b of $$('#segAi button')) b.classList.toggle('on', (b.dataset.v === '1') === Net.addAI);
   netMsg(host ? (n < 2 ? 'Waiting for someone to join. Send them this page’s link and the code.' : 'Everyone here? Start when ready.') : 'Connected. Waiting for the host to start.');
@@ -120,7 +120,7 @@ function hostFight(again) {
     for (const e of entries) { if (used.includes(e.design.paint)) e.design.paint = (PAINTS.find(p => !used.includes(p[1])) || PAINTS[0])[1]; used.push(e.design.paint); }
     Net.entries = entries;
   }
-  netSendAll({ t: 'fight', entries: Net.entries, pilot: Game.pilot }); onlineFight(Net.entries, Game.pilot);
+  netSendAll({ t: 'fight', entries: Net.entries, pilot: Game.pilot, arena: Game.arena }); onlineFight(Net.entries, Game.pilot);
 }
 function onlineFight(entries, pilot) {
   Game.pilot = pilot; const seen = {};
@@ -130,7 +130,8 @@ function onlineFight(entries, pilot) {
 function netHostTick(dt) {
   if (Net.ev.length) { netSendAll({ t: 'ev', e: Net.ev }); Net.ev = []; }
   Net.cpT -= dt; if (Net.cpT > 0) return; Net.cpT = .15; const q = v => Math.round(v * 100) / 100;
-  netSendAll({ t: 'cp', time: q(Battle.time), r: Battle.robots.map(r => r.alive ? [q(r.pos.x), q(r.pos.y), q(r.pos.z), q(r.vel.x), q(r.vel.y), q(r.vel.z), q(r.yaw), Math.round(r.shield), r.target ? r.target.idx : -1, Math.round(r.dealt), q(r.alt), r.inp.f, r.inp.t, r.inp.fire ? 1 : 0, r.inp.u, r.parts.map(p => p.dead ? -1 : Math.round(p.hp))] : 0) });
+  netSendAll({ t: 'cp', time: q(Battle.time), r: Battle.robots.map(r => r.alive ? [q(r.pos.x), q(r.pos.y), q(r.pos.z), q(r.vel.x), q(r.vel.y), q(r.vel.z), q(r.yaw), Math.round(r.shield), r.target ? r.target.idx : -1, Math.round(r.dealt), q(r.alt), r.inp.f, r.inp.t, r.inp.fire ? 1 : 0, r.inp.u, r.parts.map(p => p.dead ? -1 : Math.round(p.hp)), r.wall ? [r.wall.b.i, r.wall.nx, r.wall.nz] : 0,
+    r.stats.tent ? r.parts.reduce((l, p, j) => { const s = p.tn; if (!p.dead && s && s.mode) l.push([j, s.mode, s.robot ? s.robot.idx : -1, s.robot ? s.robot.parts.indexOf(s.part) : -1, q(s.pt.x), q(s.pt.y), q(s.pt.z), q(s.len), s.box ? s.box.i : -1]); return l; }, []) : 0] : 0) });
 }
 function applyCheckpoint(m) {
   if (!Battle.on || !Array.isArray(m.r)) return; if (Number.isFinite(m.time)) Battle.time = m.time;
@@ -142,12 +143,21 @@ function applyCheckpoint(m) {
     r.yaw += angDiff(r.yaw, a[6]) * (far ? 1 : own ? .12 : .5); r.shield = a[7]; r.target = Battle.robots[a[8]] || null; r.retarget = 2; r.dealt = a[9];
     if (!own) { r.alt = a[10]; r.inp.f = a[11]; r.inp.t = a[12]; r.inp.fire = !!a[13]; r.inp.u = a[14]; }
     if (Array.isArray(a[15])) r.parts.forEach((p, j) => { const h = a[15][j]; if (!p.dead && h >= 0) p.hp = h; });
+    const wl = a[16], wb = Array.isArray(wl) ? World.boxes[wl[0]] : null; r.wall = wb && !wb.dead ? { b: wb, nx: Math.sign(wl[1]) || 0, nz: Math.sign(wl[2]) || 0 } : null;
+    if (r.stats.tent) {
+      for (const p of r.parts) if (p.tn) p.tn.mode = 0;
+      if (Array.isArray(a[17])) for (const e of a[17]) {
+        if (!Array.isArray(e)) continue; const p = r.parts[e[0]]; if (!p || p.dead || p.t !== 'tentacle') continue;
+        const s = p.tn || (p.tn = { mode: 0, robot: null, part: null, box: null, pt: V(), len: 0 }), o = Battle.robots[e[2]], q = o && o.parts[e[3]]; if (e[1] === 1 && (!o || !o.alive || !q || q.dead)) continue;
+        Object.assign(s, { mode: e[1] === 1 ? 1 : 2, robot: o || null, part: q || null, box: World.boxes[e[8]] || null, len: +e[7] || 2 }); s.pt.set(+e[4] || 0, +e[5] || 0, +e[6] || 0);
+      }
+    }
   });
 }
 function applyEvents(list) {
   if (!Battle.on || !Array.isArray(list)) return; const dirty = new Set();
   for (const e of list) {
-    if (!Array.isArray(e)) continue; const r = Battle.robots[e[1]]; if (!r || !r.alive) continue;
+    if (!Array.isArray(e)) continue; if (e[0] === 'x') { const b = World.boxes[e[1]]; if (b) breakBox(b); continue; } const r = Battle.robots[e[1]]; if (!r || !r.alive) continue;
     if (e[0] === 'b') { const p = r.parts[e[2]]; if (p && !p.dead) { p.hp = 0; breakPart(r, p, null, !!e[3]); dirty.add(r); } }
     else if (e[0] === 'd') destroyRobot(r);
   }
@@ -156,8 +166,8 @@ function applyEvents(list) {
 // client -> host: only the pilot's stick
 function netClientTick(dt) {
   const r = Battle.robots.find(r => r.local); if (!r || !r.pilot) return; Net.inT -= dt;
-  const i = r.inp, s = i.f + ',' + i.t + ',' + (i.fire ? 1 : 0) + ',' + i.u; if (Net.inT > 0 || (s === Net.lastIn && Net.inT > -.25)) return;
-  Net.lastIn = s; Net.inT = .06; netToHost({ t: 'in', f: i.f, tn: i.t, fire: i.fire, u: i.u });
+  const i = r.inp, s = i.f + ',' + i.t + ',' + (i.fire ? 1 : 0) + ',' + i.u + ',' + (i.g ? 1 : 0) + (i.a ? 1 : 0) + i.rl; if (Net.inT > 0 || (s === Net.lastIn && Net.inT > -.25)) return;
+  Net.lastIn = s; Net.inT = .06; netToHost({ t: 'in', f: i.f, tn: i.t, fire: i.fire, u: i.u, g: i.g, a: i.a, rl: i.rl });
 }
 function netFrame() {
   if (Net.role === 'host' && Net.phase === 'build' && performance.now() > Net.deadline) {

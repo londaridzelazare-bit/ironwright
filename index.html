@@ -203,7 +203,8 @@ button:disabled{opacity:.45;cursor:default}
         <div id="slots"></div>
         <div class="row"><label>Build time</label><div class="seg" id="segTime"></div></div>
         <div class="row"><label>Budget</label><div class="seg" id="segBudget"></div></div>
-        <div class="row"><label>In the arena</label><div class="seg" id="segPilot"></div></div>
+        <div class="row"><label>Control</label><div class="seg" id="segPilot"></div></div>
+        <div class="row"><label>Arena</label><div class="seg" id="segArena"></div></div>
       </div>
       <div class="btnrow"><button class="cta" id="btnStart">Open the workshop</button><button id="btnGarage">Garage and shop</button><button class="btnAudio">Audio</button><span class="chip credits"></span></div>
       <p class="menu-foot">Players build in turn on this screen, out of sight of each other. Drag to look around.</p>
@@ -432,12 +433,13 @@ function merge(geos) {
 }
 
 // ---------- scene ----------
-let renderer, scene, camera, sun, plinth, flash, canvas, PA, PS;
+let renderer, scene, camera, sun, hemi, plinth, flash, canvas, PA, PS;
+const SKY = [];
 function skyMaterial() {
-  return new T.ShaderMaterial({
-    side: T.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: SUN_DIR } },
+  const m = new T.ShaderMaterial({
+    side: T.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: SUN_DIR }, dim: { value: 1 } },
     vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `varying vec3 d;uniform vec3 sun;
+    fragmentShader: `varying vec3 d;uniform vec3 sun;uniform float dim;
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
       float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*noise(p);p=p*2.03+7.;a*=.5;}return s;}
@@ -448,10 +450,11 @@ function skyMaterial() {
       if(h>0.){float cl=smoothstep(.46,.82,fbm(n.xz/(h+.14)*1.15+vec2(3.,1.)))*smoothstep(0.,.1,h);vec3 cc=mix(vec3(1.,.84,.68),vec3(.80,.83,.90),smoothstep(0.,.55,h))+vec3(1.,.55,.25)*pow(s,4.)*.5;c=mix(c,cc,cl*.72);}
       c=mix(vec3(.42,.38,.35),c,smoothstep(-.1,0.,h));
       c+=vec3(1.,.70,.40)*(pow(s,5.)*.4+pow(s,120.)*2.4);
-      gl_FragColor=vec4(c,1.);
+      gl_FragColor=vec4(c*dim,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }` });
+  SKY.push(m); return m;
 }
 function initScene() {
   canvas = $('#gl');
@@ -468,7 +471,7 @@ function initScene() {
 
   sun = new T.DirectionalLight(0xffd9ac, 3.6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.camera.near = 10; sun.shadow.camera.far = 220; sun.shadow.bias = -.0004; sun.shadow.normalBias = .05;
-  scene.add(sun, sun.target, new T.HemisphereLight(0xa8c2ec, 0x6a5847, .8));
+  hemi = new T.HemisphereLight(0xa8c2ec, 0x6a5847, .8); scene.add(sun, sun.target, hemi);
   flash = new T.PointLight(0xffb060, 0, 60, 2); scene.add(flash);
 
   const ground = new T.Mesh(new T.CircleGeometry(RA + 3, 96), new T.MeshStandardMaterial({ map: TEX.ground, roughness: .66, roughnessMap: TEX.blotch, metalness: 0 }));
@@ -594,6 +597,11 @@ const Sfx = {
       case 'zap': this.noise(.16, 6000, 1500, .5, 'highpass'); this.tone(.14, 1900, 240, .12, 'square'); break;
       case 'well': this.tone(1.6, 70, 34, .6); this.noise(1.4, 200, 1200, .14, 'bandpass'); break;
       case 'buy': this.tone(.12, 660, 660, .16, 'triangle'); this.tone(.3, 990, 1320, .14, 'triangle'); break;
+      case 'step': this.tone(.035, 1500 + Math.random() * 1400, 500, .08, 'square'); this.noise(.03, 5000, 2500, .07, 'highpass'); break;
+      case 'latch': this.tone(.08, 300, 900, .14, 'triangle'); this.noise(.05, 3000, 900, .2, 'bandpass'); break;
+      case 'strain': this.tone(.3, 170 + Math.random() * 30, 270, .06, 'sawtooth'); break;
+      case 'snap': this.noise(.25, 4000, 300, .6); this.tone(.2, 900, 80, .2, 'square'); break;
+      case 'crash': this.noise(1.6, 900, 50, 1); this.tone(.9, 70, 25, .7); break;
       case 'tick': this.tone(.06, 880, 880, .12); break;
       case 'go': this.tone(.5, 660, 1320, .2, 'triangle'); break;
     }
@@ -624,6 +632,8 @@ const PARTS = {
   rotor:   { name: 'Rotor', cat: 'Mobility', cost: 70, mass: 1.4, hp: 55, orient: 'normal', thrust: 12, pull: true, desc: 'Pulls where it points. Aim it up to fly: each one lifts 12 t.' },
   jet:     { name: 'Thruster', cat: 'Mobility', cost: 55, mass: 1.2, hp: 42, orient: 'normal', thrust: 14, desc: 'Pushes away from its nozzle. Nozzle back for speed, nozzle down for lift.' },
   wing:    { name: 'Wing', cat: 'Mobility', cost: 18, mass: .5, hp: 28, orient: 'side', wing: 5, desc: 'Adds lift to a machine that already flies.' },
+  leg:     { name: 'Spider Leg', cat: 'Mobility', cost: 40, mass: 1.1, hp: 45, orient: 'side', drive: 9, vcap: 11, ground: 1.2, reach: 1.05, leg: 5, desc: 'Walks over anything. Four or more climb walls, and each leg carries 5 t up one. Lose legs and it slows, then falls.' },
+  tentacle: { name: 'Tentacle', cat: 'Mobility', cost: 90, mass: 2, hp: 55, orient: 'normal', tentacle: 14, desc: 'Grabs an enemy or anchors to a building, then reels. Whichever end is lighter or has less footing is the one that moves.' },
   gun:     { name: 'Autocannon', cat: 'Weapons', cost: 60, mass: 1.8, hp: 50, orient: 'forward', muzzle: 1, w: { kind: 'bullet', range: 34, cone: 50, rof: 5, dmg: 6, speed: 75, spread: .028 }, desc: 'Rapid fire at medium range. Tracks targets through a wide arc.' },
   cannon:  { name: 'Heavy Cannon', cat: 'Weapons', cost: 125, mass: 4.5, hp: 85, orient: 'forward', muzzle: 1.75, w: { kind: 'shell', range: 46, cone: 28, rof: .45, dmg: 62, splash: 2.4, speed: 58, spread: .012 }, desc: 'One heavy shell every two seconds. Long reach, splash damage.' },
   mortar:  { name: 'Lobber', cat: 'Weapons', cost: 85, mass: 2.6, hp: 60, orient: 'forward', muzzle: .7, w: { kind: 'bomb', range: 46, minRange: 9, cone: 180, rof: .42, dmg: 64, splash: 3.2 }, desc: 'Throws bombs over anything, in any direction. Cannot hit aircraft.' },
@@ -700,6 +710,8 @@ const MODELS = {
     const s = new T.Shape(); s.moveTo(-.45, -.5); s.lineTo(.45, -.5); s.lineTo(.24, 1.35); s.lineTo(-.24, 1.35); s.closePath();
     A('paint', prism(s, .09, .03).rotateX(PI / 2)); A('dark', tr(rbox(.5, .3, .4, .04), 0, 0, -.3)); A('trim', tr(rbox(.5, .1, .06, .02), 0, 0, 1.36));
   },
+  leg(A) { A('paint', tr(rbox(.6, .5, .6, .06), 0, 0, -.2)); A('dark', tr(zcyl(.16, .2, .3, 12), 0, 0, .12)); A('trim', tr(new T.SphereGeometry(.2, 14, 10), 0, 0, .3)); },
+  tentacle(A) { A('dark', tr(rbox(.8, .8, .4, .06), 0, 0, -.3)); A('trim', tr(new T.TorusGeometry(.27, .06, 8, 22), 0, 0, -.08)); A('paint', tr(zcyl(.22, .3, .3, 16), 0, 0, .05)); },
   gun(A, S, M) {
     A('dark', tr(rbox(.8, .36, .8, .05), 0, -.3, 0)); A('steel', tr(new T.CylinderGeometry(.3, .34, .14, 20), 0, -.08, 0));
     M('paint', tr(rbox(.5, .42, .64, .06), 0, .2, 0)); M('trim', tr(rbox(.2, .06, .3, .02), 0, .44, -.05));
@@ -768,6 +780,32 @@ const MODELS = {
   },
 };
 
+// ---------- limbs: jointed parts posed every frame (legs by two-bone IK, tentacles along a sagging curve) ----------
+const YV = V(0, 1, 0), _la = V(), _lb = V(), _lf = V(), LEG_PTS = [V(), V(), V()], TEN_PTS = Array.from({ length: 9 }, () => V());
+function addLimb(node, mats, radii) {
+  if (!GEO.seg) GEO.seg = new T.CylinderGeometry(.75, 1, 1, 8);
+  node.userData.limb = radii.map((r, i) => { const m = new T.Mesh(GEO.seg, mats[i % mats.length]); m.castShadow = true; m.userData.r = r; node.add(m); return m; });
+}
+function poseLimb(node, pts) {
+  const L = node.userData.limb;
+  for (let i = 0; i < L.length; i++) { const a = pts[i], m = L[i]; _la.subVectors(pts[i + 1], a); const len = _la.length() || .001; m.position.copy(a).addScaledVector(_la, .5); m.quaternion.setFromUnitVectors(YV, _la.divideScalar(len)); m.scale.set(m.userData.r, len, m.userData.r); }
+}
+function poseLeg(node, foot) {
+  const H = LEG_PTS[0].set(0, 0, .3), K = LEG_PTS[1], F = LEG_PTS[2].copy(foot), L1 = 1.5, L2 = 2.1;
+  _lb.subVectors(F, H); let d = _lb.length() || 1; const dc = clamp(d, .6, L1 + L2 - .05); _lb.divideScalar(d); if (d !== dc) F.copy(H).addScaledVector(_lb, dc); d = dc;
+  const a = (L1 * L1 - L2 * L2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+  K.copy(H).addScaledVector(_lb, a); _lf.set(0, 1, 0).addScaledVector(_lb, -_lb.y); if (_lf.lengthSq() < 1e-4) _lf.set(0, 0, 1); K.addScaledVector(_lf.normalize(), h);   // knee bends toward the body's up
+  poseLimb(node, LEG_PTS);
+}
+function poseTentacle(node, tip, slack, time) {
+  for (let i = 0; i < 9; i++) {
+    const u = i / 8, p = TEN_PTS[i];
+    if (tip) p.set(tip.x * u, tip.y * u - Math.sin(u * PI) * slack, .25 + (tip.z - .25) * u);
+    else p.set(Math.sin(u * 3 + time * 1.7) * .45 * u, Math.sin(u * 2.4 + time * 1.3) * .5 * u + u * .5, .25 + u * 2.3);
+  }
+  poseLimb(node, TEN_PTS);
+}
+
 const _pg = {};
 function partGeo(t) {
   if (_pg[t]) return _pg[t];
@@ -786,6 +824,8 @@ function makePartNode(t, livery, ghost) {
     if (t === 'rotor') { const d = new T.Mesh(GEO.blur, MAT.blur); d.position.z = .5; d.visible = false; node.add(d); node.userData.blur = d; }
     if (t === 'jet') { const f = new T.Mesh(GEO.flame, MAT.flame); f.position.z = .5; f.visible = false; node.add(f); node.userData.flame = f; }
   }
+  if (t === 'leg') { addLimb(node, ghost ? [ghost] : [m.dark, m.steel], [.13, .085]); poseLeg(node, _lf.set(0, -1.2, 1.7).clone()); }
+  if (t === 'tentacle') { addLimb(node, ghost ? [ghost] : [m.dark, m.trim], [.2, .18, .16, .14, .12, .1, .085, .07]); poseTentacle(node, null, 0, 0); }
   return node;
 }
 function renderThumbs() {
@@ -811,14 +851,14 @@ function computeStats(parts, doctrine) {
     const ext = (d.ground && DIRS[p.d].y === 0) ? d.ground : .5; if (p.y - ext < low) low = p.y - ext;
   }
   if (!n) return null;
-  let drive = 0, vsum = 0, fwd = 0, lift = 0, hov = 0, wing = 0, dps = 0, maxR = 0, minR = 1e9, melee = 0, ranged = 0, wx = 0, wz = 0, shield = 0, radius = 0, lifters = 0;
+  let legs = 0, carry = 0, tent = 0, drive = 0, vsum = 0, fwd = 0, lift = 0, hov = 0, wing = 0, dps = 0, maxR = 0, minR = 1e9, melee = 0, ranged = 0, wx = 0, wz = 0, shield = 0, radius = 0, lifters = 0;
   const cx = core ? core.x : 0, cy = core ? core.y : 0, cz = core ? core.z : 0;
   for (const p of parts) {
     if (p.dead) continue; const d = PARTS[p.t], v = DIRS[p.d];
     radius = Math.max(radius, Math.hypot(p.x - cx, p.y - cy, p.z - cz));
-    if (d.drive && v.y === 0 && p.y - d.ground <= low + .2) { const k = v.x ? 1 : .5; drive += d.drive * k; vsum += d.vcap * d.drive * k; }
+    if (d.drive && v.y === 0 && p.y - d.ground <= low + (d.reach || .2)) { const k = v.x ? 1 : .5; drive += d.drive * k; vsum += d.vcap * d.drive * k; if (d.leg) { legs++; carry += d.leg; } }
     if (d.thrust) { const s = d.pull ? 1 : -1; fwd += Math.max(0, v.z * s) * d.thrust; lift += Math.max(0, v.y * s) * d.thrust; lifters++; }
-    if (d.wing && v.y === 0) wing += d.wing; if (d.hover) hov += d.hover; if (d.shield) shield += d.shield;
+    if (d.wing && v.y === 0) wing += d.wing; if (d.hover) hov += d.hover; if (d.tentacle) tent++; if (d.shield) shield += d.shield;
     if (d.w) {
       const w = d.w, q = w.dps || w.dmg * w.rof; dps += q;
       if (w.kind === 'melee' || w.kind === 'ram') melee += q;
@@ -835,7 +875,7 @@ function computeStats(parts, doctrine) {
   const wYaw = Math.hypot(wx, wz) > ranged * .25 ? Math.atan2(wx, wz) : 0, doc = doctrine || 'auto';
   let pref;
   if (!ranged || doc === 'brawler') pref = 0; else if (doc === 'marksman') pref = maxR * .85; else if (doc === 'skirmisher') pref = minR * .6; else pref = melee > ranged ? 0 : minR * .65;
-  return { mass, hp, cost, low, n, drive, fwd, lift, hov, lifters, mode, speed, turn, accel, dps, maxRange: maxR, melee, ranged, wYaw, pref, shield, radius: radius + .75 };
+  return { mass, hp, cost, low, n, drive, fwd, lift, hov, lifters, mode, speed, turn, accel, dps, maxRange: maxR, melee, ranged, wYaw, pref, shield, legs, tent, climb: legs >= 4 && carry >= mass, radius: radius + .75 };
 }
 
 // ---- c_builder.js ----
@@ -852,6 +892,8 @@ function bp(fn) {
 }
 // Each blueprint is written in build order, essentials first, so trimming from the end always leaves a working machine.
 const BLUEPRINTS = {
+  Spider: { doc: 'skirmisher', f: (a, s) => { a('frame', 0, 1, 1); a('frame', 0, 1, -1); s('leg', 1, 1, 1, 0); s('leg', 1, 1, -1, 0); s('leg', 1, 1, 0, 0); a('gun', 0, 2, 1); a('gun', 0, 2, 0); a('frame', 0, 1, 2); s('leg', 1, 1, 2, 0); a('saw', 0, 1, 3); a('armor', 0, 2, -1); } },
+  Kraken: { doc: 'brawler', f: (a, s) => { a('frame', 0, 1, 1); a('frame', 0, 1, -1); s('tread', 1, 1, 0, 0); s('frame', 1, 2, 0); s('tentacle', 2, 2, 0, 0); a('saw', 0, 1, 2); a('gun', 0, 2, 0); a('armor', 0, 2, 1); a('saw', 0, 2, 2); a('tentacle', 0, 2, -1, 2); } },
   Rover: { doc: 'skirmisher', f: (a, s) => { a('frame', 0, 1, 1); a('frame', 0, 1, -1); s('wheel', 1, 1, 1, 0); s('wheel', 1, 1, -1, 0); a('gun', 0, 2, 1); a('armor', 0, 1, 2); s('frame', 1, 1, 0); s('gun', 1, 2, 0); a('spike', 0, 1, 3); a('shield', 0, 2, -1); a('missile', 0, 2, 0); } },
   Gunship: { doc: 'skirmisher', f: (a, s) => { s('frame', 1, 1, 0); s('rotor', 1, 2, 0, 2); a('frame', 0, 1, -1); a('rotor', 0, 2, -1, 2); a('gun', 0, 1, 1); a('missile', 0, 0, 0); s('wing', 2, 1, 0, 0); s('gun', 1, 0, 0); } },
   Bulwark: { doc: 'auto', f: (a, s) => { a('frame', 0, 1, 1); a('frame', 0, 1, -1); s('tread', 1, 1, 0, 0); a('cannon', 0, 2, 0); a('armor', 0, 1, 2); s('armor', 1, 2, 0); a('shield', 0, 2, -1); s('gun', 1, 3, 0); s('armor', 1, 1, 2); } },
@@ -996,7 +1038,7 @@ function refreshSheet() {
   $('#sCost').textContent = `${S.cost} / ${fmtBudget(Builder.budget)}`; $('#sBar').style.width = clamp(S.cost / Builder.budget * 100, 0, 100) + '%';
   $('#sMass').textContent = S.mass.toFixed(1) + ' t'; $('#sHp').textContent = Math.round(S.hp);
   const tracked = D.parts.some(p => p.t === 'tread');
-  $('#sMode').textContent = S.mode === 'fly' ? 'Airborne' : S.mode === 'hover' ? 'Hovering' : S.mode === 'ground' ? (tracked ? 'Tracked' : 'Wheeled') : S.speed > 0 ? 'Jet sled' : 'Immobile';
+  $('#sMode').textContent = S.mode === 'fly' ? 'Airborne' : S.mode === 'hover' ? 'Hovering' : S.mode === 'ground' ? (S.climb ? 'Climber' : S.legs ? 'Walker' : tracked ? 'Tracked' : 'Wheeled') : S.speed > 0 ? 'Jet sled' : 'Immobile';
   $('#sSpeed').textContent = S.speed.toFixed(1) + ' m/s'; $('#sDps').textContent = Math.round(S.dps) + ' /s';
   $('#sRange').textContent = S.maxRange ? S.maxRange + ' m' : S.melee ? 'Contact' : 'None';
   let warn = 'Battle ready.', fine = true;
@@ -1004,6 +1046,8 @@ function refreshSheet() {
   else if (S.hov > 0 && S.mode !== 'hover' && S.mode !== 'fly') { warn = `Pads carry ${S.hov} t. The machine weighs ${S.mass.toFixed(1)} t.`; fine = false; }
   else if (S.mode === 'static' && !S.speed) { warn = 'It cannot move. Add wheels, tracks, pads or rotors.'; fine = false; }
   else if (!S.dps) { warn = 'Unarmed. Add a weapon.'; fine = false; }
+  else if (S.legs && !S.climb) warn = S.legs < 4 ? 'Battle ready. Four or more legs would let it climb.' : `Battle ready, but too heavy to climb: legs carry ${S.legs * 5} t.`;
+  else if (S.climb) warn = 'Battle ready. It can climb walls.';
   const w = $('#sWarn'); w.textContent = warn; w.classList.toggle('fine', fine);
   for (const b of $$('.part')) { const t = b.dataset.t, lk = !Save.owns(t); b.classList.toggle('poor', PARTS[t].cost > left); b.classList.toggle('locked', lk); $('.pc', b).textContent = lk ? 'Unlock ' + UNLOCK[t] : PARTS[t].cost; }
 }
@@ -1051,6 +1095,197 @@ function builderTick(dt) {
   if (!Builder.on || Builder.free) return; const before = Math.ceil(Builder.time); Builder.time -= dt;
   if (Math.ceil(Builder.time) !== before) { const s = builderClock(); if (s <= 10 && s > 0) Sfx.play('tick'); }
   if (Builder.time <= 0) builderDone();
+}
+
+// ---- d1_world.js ----
+// Arenas: solid buildings and bridges, floors to stand on, hazards, and the limb logic that uses them
+// (wall climbing for legs, grabbing and anchoring for tentacles).
+const World = { kind: 'ground', boxes: [], vents: [], group: null };
+const ARENAS = [['foundry', 'Neon Foundry'], ['ground', 'Proving Ground']];
+const setArena = a => { Game.arena = ARENAS.some(x => x[0] === a) ? a : 'ground'; };
+
+function facadeMat(w, h, neon, seed) {
+  let s = seed; const rand = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const mk = lit => canvasTex(256, 512, (g, W, H) => {
+    g.fillStyle = lit ? '#000' : '#23272e'; g.fillRect(0, 0, W, H);
+    const cols = Math.max(3, Math.round(w * 1.2)), rows = Math.max(4, Math.round(h * .8)), cw = W / cols, ch = H / rows;
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      const on = rand() < .3; if (!lit) { g.fillStyle = '#14171c'; g.fillRect(x * cw + cw * .18, y * ch + ch * .2, cw * .64, ch * .5); }
+      if (on) { g.fillStyle = rand() < .8 ? '#ffd9a0' : neon; g.globalAlpha = lit ? 1 : .9; g.fillRect(x * cw + cw * .18, y * ch + ch * .2, cw * .64, ch * .5); g.globalAlpha = 1; }
+    }
+    g.fillStyle = neon; g.fillRect(0, H * .04, W, H * .012); g.fillRect(0, H * .5, W, H * .008);
+    if (!lit) { g.strokeStyle = 'rgba(0,0,0,.5)'; g.lineWidth = 2; for (let y = 0; y <= rows; y++) { g.beginPath(); g.moveTo(0, y * ch); g.lineTo(W, y * ch); g.stroke(); } }
+  }, true);
+  return new T.MeshStandardMaterial({ map: mk(false), emissiveMap: mk(true), emissive: 0xffffff, emissiveIntensity: 1.6, roughness: .55, metalness: .6 });
+}
+function addBox(x0, x1, y0, y1, z0, z1, mat, opt) {
+  const b = Object.assign({ x0, x1, y0, y1, z0, z1, hp: 0, dead: false, i: World.boxes.length }, opt);
+  b.m = new T.Mesh(new T.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), mat); b.m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); b.m.castShadow = b.m.receiveShadow = true;
+  World.group.add(b.m); World.boxes.push(b); return b;
+}
+function buildArena(kind) {
+  if (World.group) scene.remove(World.group); World.group = new T.Group(); scene.add(World.group); World.boxes = []; World.vents = []; World.kind = kind;
+  const night = kind === 'foundry'; sun.intensity = night ? 1.3 : 3.6; hemi.intensity = night ? .55 : .8; for (const m of SKY) m.uniforms.dim.value = night ? .3 : 1;
+  scene.fog.color.setRGB(night ? .2 : .92, night ? .17 : .72, night ? .2 : .52);
+  if (!night) return;
+  const deck = new T.MeshStandardMaterial({ color: 0x3a3f47, metalness: .8, roughness: .5, roughnessMap: TEX.blotch }), neon = c => new T.MeshStandardMaterial({ color: 0x050505, emissive: c, emissiveIntensity: 3.2 });
+  // No overhangs anywhere: a wide podium, a narrower tower on top, two side blocks, two breakable skybridges at podium height.
+  addBox(-7, 7, 0, 9, -7, 7, facadeMat(14, 9, '#ff3d8b', 11)); addBox(-4, 4, 9, 21, -4, 4, facadeMat(8, 12, '#34e0ff', 23));
+  addBox(-20, -14, 0, 9, -3, 3, facadeMat(6, 9, '#34e0ff', 37)); addBox(14, 20, 0, 9, -3, 3, facadeMat(6, 9, '#ffb300', 53));
+  addBox(-14, -7, 8.5, 9, -1.6, 1.6, deck, { hp: 1100, bridge: true }); addBox(7, 14, 8.5, 9, -1.6, 1.6, deck, { hp: 1100, bridge: true });
+  for (const [x, c] of [[-10.5, 0xff3d8b], [10.5, 0xffb300]]) for (const z of [-1.6, 1.6]) { const r = new T.Mesh(new T.BoxGeometry(7, .12, .08), neon(c)); r.position.set(x, 9.5, z); World.group.add(r); const p = new T.Mesh(new T.BoxGeometry(7, .06, .06), deck); p.position.set(x, 9.25, z); World.group.add(p); }
+  const crown = new T.Mesh(new T.TorusGeometry(5.4, .12, 8, 4), neon(0x34e0ff)); crown.rotation.x = PI / 2; crown.rotation.z = PI / 4; crown.position.y = 21.3; World.group.add(crown);
+  const mast = new T.Mesh(new T.CylinderGeometry(.12, .2, 6, 8), deck); mast.position.y = 24; World.group.add(mast);
+  // Furnace vents: they glow before they blow.
+  for (const [x, z] of [[10, 11], [-10, 11], [10, -11], [-10, -11]]) {
+    const ring = new T.Mesh(new T.TorusGeometry(2.2, .16, 8, 28), deck); ring.rotation.x = PI / 2; ring.position.set(x, .08, z); World.group.add(ring);
+    const glow = new T.Mesh(new T.CircleGeometry(2.1, 28), new T.MeshStandardMaterial({ color: 0x120805, emissive: 0xff5a14, emissiveIntensity: 0 })); glow.rotation.x = -PI / 2; glow.position.set(x, .05, z); World.group.add(glow);
+    World.vents.push({ x, z, glow, t: World.vents.length * 1.9 });
+  }
+}
+function floorAt(x, z, y) { let f = 0; for (const b of World.boxes) if (!b.dead && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.y1 <= y + .7 && b.y1 > f) f = b.y1; return f; }
+// Pushes an upright cylinder out of every box it overlaps and reports the wall it touched.
+function worldCollide(pos, rad, h) {
+  let hit = null;
+  for (const b of World.boxes) {
+    if (b.dead || pos.y >= b.y1 - .35 || pos.y + h <= b.y0) continue;
+    const cx = clamp(pos.x, b.x0, b.x1), cz = clamp(pos.z, b.z0, b.z1); let dx = pos.x - cx, dz = pos.z - cz; const d2 = dx * dx + dz * dz; if (d2 >= rad * rad) continue;
+    if (d2 > 1e-8) { const d = Math.sqrt(d2); pos.x = cx + dx / d * rad; pos.z = cz + dz / d * rad; const ax = Math.abs(dx) > Math.abs(dz); hit = { b, nx: ax ? Math.sign(dx) : 0, nz: ax ? 0 : Math.sign(dz) }; }
+    else { const l = pos.x - b.x0, r = b.x1 - pos.x, n = pos.z - b.z0, f = b.z1 - pos.z, m = Math.min(l, r, n, f);
+      if (m === l) { pos.x = b.x0 - rad; hit = { b, nx: -1, nz: 0 }; } else if (m === r) { pos.x = b.x1 + rad; hit = { b, nx: 1, nz: 0 }; } else if (m === n) { pos.z = b.z0 - rad; hit = { b, nx: 0, nz: -1 }; } else { pos.z = b.z1 + rad; hit = { b, nx: 0, nz: 1 }; } }
+  }
+  return hit;
+}
+function segBox(a, c, b) {
+  let t0 = 0, t1 = 1; const o = [a.x, a.y, a.z], d = [c.x - a.x, c.y - a.y, c.z - a.z], lo = [b.x0, b.y0, b.z0], hi = [b.x1, b.y1, b.z1];
+  for (let i = 0; i < 3; i++) { if (Math.abs(d[i]) < 1e-9) { if (o[i] < lo[i] || o[i] > hi[i]) return -1; continue; } let u = (lo[i] - o[i]) / d[i], v = (hi[i] - o[i]) / d[i]; if (u > v) { const s = u; u = v; v = s; } if (u > t0) t0 = u; if (v < t1) t1 = v; if (t0 > t1) return -1; }
+  return t0;
+}
+function worldRay(a, c) { let best = null; for (const b of World.boxes) { if (b.dead) continue; const t = segBox(a, c, b); if (t >= 0 && (!best || t < best.t)) best = { t, b }; } if (best) best.point = a.clone().lerp(c, best.t); return best; }
+function hurtBox(b, dmg) { if (!b.hp || b.dead || Net.role === 'client' || !(dmg > 0)) return; b.hp -= dmg; if (b.hp <= 0) breakBox(b); }
+function breakBox(b) {
+  if (b.dead) return; b.dead = true; World.group.remove(b.m); if (Net.role === 'host') Net.ev.push(['x', b.i]);
+  const n = 9; for (let i = 0; i < n; i++) {
+    const u = (i + .5) / n, m = new T.Mesh(new T.BoxGeometry(rnd(.6, 1.6), .45, rnd(1, 2.6)), b.m.material); m.position.set(lerp(b.x0, b.x1, u), b.y1 - .25, (b.z0 + b.z1) / 2 + rnd(-.6, .6)); m.castShadow = true; scene.add(m);
+    Battle.debris.push({ n: m, v: V(rnd(-3, 3), rnd(-1, 4), rnd(-3, 3)), w: V(rnd(-4, 4), rnd(-4, 4), rnd(-4, 4)), life: 9 + rnd(4), rest: false, smoke: 1 });
+    if (i % 3 === 0) fxExplosion(m.position, 1.3);
+  }
+  Sfx.play('crash'); cam.shake = Math.max(cam.shake, .9); Music.duck();
+}
+function ventTick(dt) {
+  for (const v of World.vents) {
+    v.t = (v.t + dt) % 7.6; const warn = v.t > 5 && v.t <= 6.3, fire = v.t > 6.3;
+    v.glow.material.emissiveIntensity = fire ? 5 : warn ? 1 + 3 * (v.t - 5) / 1.3 * (.6 + .4 * Math.sin(v.t * 30)) : .15;
+    if (warn && Math.random() < dt * 14) fxSparks(V(v.x + rnd(-1.5, 1.5), .2, v.z + rnd(-1.5, 1.5)), 1);
+    if (!fire) continue;
+    for (let i = 0; i < 3; i++) PA.emit(v.x + rnd(-1.6, 1.6), .3, v.z + rnd(-1.6, 1.6), rnd(-1, 1), rnd(14, 22), rnd(-1, 1), .45 + rnd(.3), 1.6, 3.4, 1, .5 + rnd(.3), .12, .85, 0, .6);
+    Sfx.play('flame', 170);
+    for (const r of Battle.robots) {
+      if (!r.alive || r.pos.y > 9 || Math.hypot(r.pos.x - v.x, r.pos.z - v.z) > 2.4 + Math.min(2, r.stats.radius * .5)) continue;
+      r.vel.y += 16 * dt * Math.min(1, 14 / r.stats.mass);
+      for (const p of r.parts.filter(p => !p.dead).sort((a, b) => a.y - b.y).slice(0, 5)) hurt(r, p, 60 * dt, null, null);
+    }
+  }
+}
+
+// ---------- legs: wall climbing ----------
+// On a wall the machine is pinned to that face: forward climbs, turning sidesteps, and the whole body pitches nose-up.
+function wallStep(r, dt, P, sp, t) {
+  const w = r.wall, b = w.b, S = r.stats; if (!S.climb || b.dead) { r.wall = null; r.wallCd = .8; return false; }
+  let up, lat;
+  if (P) { up = P.f; lat = -P.t; } else { const dy = t ? t.center.y - (r.pos.y + r.coreH) : 1; up = t && t.pos.y >= b.y1 - 1.5 ? 1 : dy > 1 ? 1 : dy < -2 ? -1 : 0; lat = 0; }
+  r.pos.y += (up * sp * .75 + r.push.y) * dt; r.pos.x += -w.nz * lat * sp * .6 * dt; r.pos.z += w.nx * lat * sp * .6 * dt;
+  if (w.nx) { r.pos.x = (w.nx > 0 ? b.x1 : b.x0) + w.nx * r.coreH; r.pos.z = clamp(r.pos.z, b.z0 + .4, b.z1 - .4); } else { r.pos.z = (w.nz > 0 ? b.z1 : b.z0) + w.nz * r.coreH; r.pos.x = clamp(r.pos.x, b.x0 + .4, b.x1 - .4); }
+  r.yaw += clamp(angDiff(r.yaw, Math.atan2(-w.nx, -w.nz)), -6 * dt, 6 * dt);
+  r.vel.set(0, up * sp * .75, 0); r.throttle = Math.abs(up); r.fspeed = up * sp * .75; r.air = false; r.roped = false;
+  r.tilt.rotation.x = lerp(r.tilt.rotation.x, -PI / 2, damp(7, dt)); r.tilt.rotation.z = lerp(r.tilt.rotation.z, 0, damp(7, dt));
+  const fl = floorAt(r.pos.x, r.pos.z, r.pos.y);
+  if (r.pos.y >= b.y1 - .15) { r.pos.y = b.y1; r.pos.x -= w.nx * (r.coreH + 1.7); r.pos.z -= w.nz * (r.coreH + 1.7); r.wall = null; r.wallCd = .6; }   // over the top
+  else if (r.pos.y <= fl && up <= 0) { r.pos.y = fl; r.pos.x += w.nx; r.pos.z += w.nz; r.wall = null; r.wallCd = .8; }
+  return true;
+}
+
+// ---------- tentacles: grab, anchor, reel ----------
+const footing = r => r.stats.mass * (r.wall ? 3 : r.air ? .5 : r.stats.mode === 'fly' ? .7 : 2);
+function tug(r, n, amt) { if (r.wall) { r.pos.y += n.y * amt; r.pos.x += -r.wall.nz * (n.x * -r.wall.nz + n.z * r.wall.nx) * amt; r.pos.z += r.wall.nx * (n.x * -r.wall.nz + n.z * r.wall.nx) * amt; } else r.pos.addScaledVector(n, amt); }
+function tnRelease(r, s) {
+  if (s.mode === 2 && s.box && r.air && r.pos.y > s.box.y1 - 5.5 && r.pos.y < s.box.y1 + .5 && s.pt.y > s.box.y1 - 1) {   // let go near the top edge: fling up and over onto the roof
+    const cx = clamp(r.pos.x, s.box.x0 + 1.5, s.box.x1 - 1.5) - r.pos.x, cz = clamp(r.pos.z, s.box.z0 + 1.5, s.box.z1 - 1.5) - r.pos.z, l = Math.hypot(cx, cz) || 1;
+    r.vel.y = Math.sqrt(56 * (s.box.y1 - r.pos.y + 1.4)); r.fling = { x: cx / l * 8, z: cz / l * 8, y: s.box.y1 - .3 };   // sideways only once it has cleared the edge
+  }
+  s.mode = 0; s.robot = s.part = s.box = null; r.tnCd = .5;
+}
+function pilotAnchor(r) {
+  const o = r.center, fx = Math.sin(r.yaw), fz = Math.cos(r.yaw);
+  for (const a of [1.55, 1.15, .15, .6]) {
+    const c = Math.cos(a), h = worldRay(o, V(o.x + fx * c * 16, o.y + Math.sin(a) * 16, o.z + fz * c * 16)); if (!h || h.t < .02) continue;
+    if (a < 1 && h.b.y1 - o.y < 15) h.point.y = h.b.y1 - .15;   // a wall ahead: hook its top edge
+    return { b: h.b, pt: h.point };
+  }
+  return null;
+}
+function aiLimbs(r, t) {
+  const S = r.stats, i = r.inp; if (!S.tent) return;
+  i.g = !!t; i.rl = S.melee > 0 || S.pref === 0 ? -1 : 0; i.a = false; r.aiAnchor = null;
+  if (t && !S.climb && S.mode !== 'fly' && t.pos.y > r.pos.y + 4) {
+    const b = World.boxes.find(b => !b.dead && t.pos.x > b.x0 - 1 && t.pos.x < b.x1 + 1 && t.pos.z > b.z0 - 1 && t.pos.z < b.z1 + 1 && Math.abs(b.y1 - t.pos.y) < 1.5);
+    if (b) { r.aiAnchor = { b, pt: V(clamp(r.center.x, b.x0, b.x1), b.y1 - .15, clamp(r.center.z, b.z0, b.z1)) }; const up = r.parts.find(p => !p.dead && p.tn && p.tn.mode === 2); i.a = !(up && up.tn.len < 2.4 && up.wpos.distanceTo(up.tn.pt) < 3.2); i.rl = -1; i.g = false; }
+  }
+}
+function tentacles(r, dt) {
+  const S = r.stats; if (!S.tent) return; const inp = r.inp, client = Net.role === 'client', free = []; let grab = 0, anch = 0; r.tnCd -= dt;
+  for (const p of r.parts) {
+    if (p.dead || p.t !== 'tentacle') continue; const s = p.tn || (p.tn = { mode: 0, robot: null, part: null, box: null, pt: V(), len: 0 });
+    if ((s.mode === 1 && (!s.robot || !s.robot.alive || !s.part || s.part.dead)) || (s.mode === 2 && s.box && s.box.dead)) tnRelease(r, s);
+    if (!client && ((s.mode === 1 && !inp.g) || (s.mode === 2 && !inp.a))) { tnRelease(r, s); Sfx.play('latch', 80); }
+    if (s.mode === 1) grab++; else if (s.mode === 2) anch++; else free.push(p);
+  }
+  if (!client && r.tnCd <= 0 && free.length) {
+    const t = r.target;
+    if (inp.g && !grab && t && t.alive) {
+      const p = free[0]; let best = null, bd = p.def.tentacle; for (const q of t.parts) { if (q.dead) continue; const d = q.wpos.distanceTo(p.wpos); if (d < bd) { bd = d; best = q; } }
+      if (best) { Object.assign(p.tn, { mode: 1, robot: t, part: best, len: Math.max(2, bd) }); free.shift(); Sfx.play('latch'); fxSparks(best.wpos, 5); } else r.tnCd = .25;
+    }
+    if (inp.a && !anch && free.length) {
+      const p = free[0], a = r.pilot ? pilotAnchor(r) : r.aiAnchor, d = a ? a.pt.distanceTo(p.wpos) : 99;
+      if (a && d <= p.def.tentacle + 2) { Object.assign(p.tn, { mode: 2, box: a.b, len: Math.max(2, d) }); p.tn.pt.copy(a.pt); Sfx.play('latch'); fxSparks(a.pt, 5); } else { r.tnCd = .25; if (r.pilot && r.local) { inp.a = false; Sfx.play('deny', 300); } }
+    }
+  }
+  for (const p of r.parts) {
+    if (p.dead || !p.tn || !p.tn.mode) continue; const s = p.tn; s.len = clamp(s.len + (inp.rl || 0) * 5 * dt, 1.6, 17);
+    if (s.mode === 2) {
+      _a.subVectors(p.wpos, s.pt); const d = _a.length(); if (d <= s.len) continue; _a.divideScalar(d);
+      r.pos.addScaledVector(_a, -(d - s.len)); const vn = r.vel.dot(_a); if (vn > 0) r.vel.addScaledVector(_a, -vn); r.roped = true; if (d - s.len > .4) Sfx.play('strain', 260);
+    } else {
+      const o = s.robot, q = s.part; _a.subVectors(q.wpos, p.wpos); const d = _a.length(); hurt(o, q, 7 * dt, null, r); if (d <= s.len) continue; _a.divideScalar(d || 1);
+      // A taut tentacle moves both machines; the one with less mass or footing moves further.
+      const st = d - s.len, fa = footing(r), fb = footing(o), ka = fb / (fa + fb), kb = fa / (fa + fb), c = Math.min(st, 2.5);
+      tug(r, _a, c * ka); tug(o, _a, -c * kb); r.push.addScaledVector(_a, c * ka * 12 * dt); o.push.addScaledVector(_a, -c * kb * 12 * dt);
+      const vn = o.vel.dot(_a) - r.vel.dot(_a); if (vn > 0) { r.vel.addScaledVector(_a, vn * ka); o.vel.addScaledVector(_a, -vn * kb); }
+      o.roped = r.roped = true; Sfx.play('strain', 260);
+      if (st > 5 && !client) { tnRelease(r, s); Sfx.play('snap'); fxSparks(p.wpos, 10); hurt(r, p, p.def.hp * .4, null, null); }
+    }
+  }
+}
+// legs: plant a foot, leave it there while the body moves, step when it falls too far behind
+function legStep(r, p, dt) {
+  const n = p.node, L = p.leg || (p.leg = { foot: null, k: 1, from: V() }), h = clamp(p.y - r.stats.low, .9, 3);
+  const rest = _c.set(0, -h, 1.7 + (h - 1.2) * .3); n.localToWorld(rest); rest.addScaledVector(r.vel, .1);
+  if (!L.foot) L.foot = rest.clone();
+  if (r.air) { L.foot.lerp(rest, damp(12, dt)); L.k = 1; }
+  else if (L.k < 1) { L.k = Math.min(1, L.k + dt / .12); L.foot.lerpVectors(L.from, rest, L.k).addScaledVector(r.up, Math.sin(L.k * PI) * .55); if (L.k >= 1) Sfx.play('step', 60); }
+  else if (L.foot.distanceToSquared(rest) > .8 && r.stepping < r.maxStep) { L.k = 0; L.from.copy(L.foot); r.stepping++; }
+  poseLeg(n, n.worldToLocal(_d.copy(L.foot)));
+}
+function limbAnim(r, dt) {
+  if (!r.stats.legs && !r.stats.tent) return; r.up.set(0, 1, 0).applyQuaternion(r.tilt.getWorldQuaternion(_q)); r.stepping = 0; let legs = 0;
+  for (const p of r.parts) if (!p.dead && p.t === 'leg') { legs++; if (p.leg && p.leg.k < 1) r.stepping++; }
+  r.maxStep = Math.max(1, Math.ceil(legs / 2));
+  for (const p of r.parts) {
+    if (p.dead) continue;
+    if (p.t === 'leg') legStep(r, p, dt);
+    else if (p.t === 'tentacle') { const s = p.tn; if (s && s.mode) { const tip = s.mode === 1 ? s.part.wpos : s.pt; poseTentacle(p.node, p.node.worldToLocal(_d.copy(tip)), Math.max(0, s.len - p.wpos.distanceTo(tip)) * .4, 0); } else poseTentacle(p.node, null, 0, Battle.time + p.x); }
+  }
 }
 
 // ---- d2_net.js ----
@@ -1109,7 +1344,7 @@ function netJoin() {
   });
   peer.on('error', e => { if (Net.peer !== peer) return; clearTimeout(to); const was = Net.phase; netClose(); if (was !== 'idle') toMenu(); netMsg(e.type === 'peer-unavailable' ? 'No room with that code. Check it and try again.' : NO_NET); });
 }
-function netLobbyCast() { netSendAll({ t: 'lobby', players: Net.players, time: Game.buildTime, budget: Game.budget, ai: Net.addAI }); showLobby(); }
+function netLobbyCast() { netSendAll({ t: 'lobby', players: Net.players, time: Game.buildTime, budget: Game.budget, ai: Net.addAI, arena: Game.arena }); showLobby(); }
 function hostDrop(c) {
   Net.conns = Net.conns.filter(x => x !== c); const i = Net.players.findIndex(p => p.id === c.peer); if (i < 0) return;
   if (Net.phase === 'lobby') { Net.players.splice(i, 1); netLobbyCast(); }
@@ -1119,17 +1354,17 @@ function hostHandle(c, m) {
   if (!m || typeof m !== 'object') return; const pl = Net.players.find(p => p.id === c.peer);
   if (m.t === 'hello') { if (Net.phase !== 'lobby' || Net.players.length >= 3) { c.send({ t: 'full' }); return; } if (!pl) { Net.players.push({ id: c.peer, name: cleanName(m.name) }); netLobbyCast(); } }
   else if (m.t === 'design' && pl && Net.phase === 'build') { Net.designs[pl.id] = sanitizeDesign(m.design, Game.budget); netBuildProgress(); }
-  else if (m.t === 'in' && pl && Battle.on) { const r = Battle.robots.find(r => r.pid === pl.id); if (r && r.pilot) { const i = r.inp; i.f = clamp(+m.f || 0, -1, 1); i.t = clamp(+m.tn || 0, -1, 1); i.fire = !!m.fire; i.u = clamp(+m.u || 0, -1, 1); } }
+  else if (m.t === 'in' && pl && Battle.on) { const r = Battle.robots.find(r => r.pid === pl.id); if (r && r.pilot) { const i = r.inp; i.f = clamp(+m.f || 0, -1, 1); i.t = clamp(+m.tn || 0, -1, 1); i.fire = !!m.fire; i.u = clamp(+m.u || 0, -1, 1); i.g = !!m.g; i.a = !!m.a; i.rl = clamp(+m.rl || 0, -1, 1); } }
 }
 function clientHandle(m) {
   if (!m || typeof m !== 'object') return;
   const roster = l => (Array.isArray(l) ? l : []).slice(0, 3).map(p => ({ id: String(p && p.id), name: cleanName(p && p.name) }));
   switch (m.t) {
     case 'full': netClose(); netMsg('That room is full or already playing.'); break;
-    case 'lobby': Net.players = roster(m.players); Net.phase = 'lobby'; Game.buildTime = clamp(+m.time || 180, 30, 600); Game.budget = Math.max(100, +m.budget || 1000); Net.addAI = !!m.ai; showLobby(); break;
+    case 'lobby': Net.players = roster(m.players); Net.phase = 'lobby'; Game.buildTime = clamp(+m.time || 180, 30, 600); Game.budget = Math.max(100, +m.budget || 1000); Net.addAI = !!m.ai; setArena(m.arena); showLobby(); break;
     case 'build': Net.players = roster(m.players); Net.phase = 'build'; Game.buildTime = clamp(+m.time || 180, 30, 600); Game.budget = Math.max(100, +m.budget || 1000); enterOnlineBuild(); break;
     case 'ready': if (Game.state === 'pass') $('#passText').textContent = waitText(+m.n || 0, +m.of || 0); break;
-    case 'fight': if (Array.isArray(m.entries)) { Net.phase = 'fight'; onlineFight(m.entries.slice(0, 3).map(e => ({ design: sanitizeDesign(e && e.design, 1e9), owner: cleanName(e && e.owner), pid: String(e && e.pid), human: !!(e && e.human) })), !!m.pilot); } break;
+    case 'fight': if (Array.isArray(m.entries)) { Net.phase = 'fight'; setArena(m.arena); onlineFight(m.entries.slice(0, 3).map(e => ({ design: sanitizeDesign(e && e.design, 1e9), owner: cleanName(e && e.owner), pid: String(e && e.pid), human: !!(e && e.human) })), !!m.pilot); } break;
     case 'cp': applyCheckpoint(m); break;
     case 'ev': applyEvents(m.e); break;
     case 'end': if (Battle.on && !Battle.shown) { Battle.winner = Battle.robots[m.w] || null; Battle.timeout = !!m.timeout; Battle.ended = Battle.shown = true; showResults(); } break;
@@ -1141,7 +1376,7 @@ function showLobby() {
   const ul = $('#lobbyPlayers'); ul.textContent = '';
   Net.players.forEach((p, i) => { const li = document.createElement('div'); li.className = 'slot'; const dot = document.createElement('i'); dot.className = 'dot'; dot.style.background = '#' + new T.Color(PAINTS[i][1]).getHexString(); const b = document.createElement('span'); b.textContent = p.name + (p.id === Net.myId ? ' (you)' : '') + (i === 0 ? ' · host' : ''); li.append(dot, b); ul.append(li); });
   const mins = Game.buildTime / 60, n = Net.players.length + (Net.addAI && Net.players.length < 3 ? 1 : 0);
-  $('#lobbyRules').textContent = `${mins} minute${mins > 1 ? 's' : ''} to build · ${fmtBudget(Game.budget)} credits of parts` + (Net.addAI ? ' · one AI contender joins' : '');
+  $('#lobbyRules').textContent = `${mins} minute${mins > 1 ? 's' : ''} to build · ${fmtBudget(Game.budget)} credits of parts \u00b7 ${ARENAS.find(a => a[0] === Game.arena)[1]}` + (Net.addAI ? ' · one AI contender joins' : '');
   $('#lobbyAiRow').hidden = !host; $('#btnLobbyStart').hidden = !host; $('#btnLobbyStart').disabled = n < 2;
   for (const b of $$('#segAi button')) b.classList.toggle('on', (b.dataset.v === '1') === Net.addAI);
   netMsg(host ? (n < 2 ? 'Waiting for someone to join. Send them this page’s link and the code.' : 'Everyone here? Start when ready.') : 'Connected. Waiting for the host to start.');
@@ -1176,7 +1411,7 @@ function hostFight(again) {
     for (const e of entries) { if (used.includes(e.design.paint)) e.design.paint = (PAINTS.find(p => !used.includes(p[1])) || PAINTS[0])[1]; used.push(e.design.paint); }
     Net.entries = entries;
   }
-  netSendAll({ t: 'fight', entries: Net.entries, pilot: Game.pilot }); onlineFight(Net.entries, Game.pilot);
+  netSendAll({ t: 'fight', entries: Net.entries, pilot: Game.pilot, arena: Game.arena }); onlineFight(Net.entries, Game.pilot);
 }
 function onlineFight(entries, pilot) {
   Game.pilot = pilot; const seen = {};
@@ -1186,7 +1421,8 @@ function onlineFight(entries, pilot) {
 function netHostTick(dt) {
   if (Net.ev.length) { netSendAll({ t: 'ev', e: Net.ev }); Net.ev = []; }
   Net.cpT -= dt; if (Net.cpT > 0) return; Net.cpT = .15; const q = v => Math.round(v * 100) / 100;
-  netSendAll({ t: 'cp', time: q(Battle.time), r: Battle.robots.map(r => r.alive ? [q(r.pos.x), q(r.pos.y), q(r.pos.z), q(r.vel.x), q(r.vel.y), q(r.vel.z), q(r.yaw), Math.round(r.shield), r.target ? r.target.idx : -1, Math.round(r.dealt), q(r.alt), r.inp.f, r.inp.t, r.inp.fire ? 1 : 0, r.inp.u, r.parts.map(p => p.dead ? -1 : Math.round(p.hp))] : 0) });
+  netSendAll({ t: 'cp', time: q(Battle.time), r: Battle.robots.map(r => r.alive ? [q(r.pos.x), q(r.pos.y), q(r.pos.z), q(r.vel.x), q(r.vel.y), q(r.vel.z), q(r.yaw), Math.round(r.shield), r.target ? r.target.idx : -1, Math.round(r.dealt), q(r.alt), r.inp.f, r.inp.t, r.inp.fire ? 1 : 0, r.inp.u, r.parts.map(p => p.dead ? -1 : Math.round(p.hp)), r.wall ? [r.wall.b.i, r.wall.nx, r.wall.nz] : 0,
+    r.stats.tent ? r.parts.reduce((l, p, j) => { const s = p.tn; if (!p.dead && s && s.mode) l.push([j, s.mode, s.robot ? s.robot.idx : -1, s.robot ? s.robot.parts.indexOf(s.part) : -1, q(s.pt.x), q(s.pt.y), q(s.pt.z), q(s.len), s.box ? s.box.i : -1]); return l; }, []) : 0] : 0) });
 }
 function applyCheckpoint(m) {
   if (!Battle.on || !Array.isArray(m.r)) return; if (Number.isFinite(m.time)) Battle.time = m.time;
@@ -1198,12 +1434,21 @@ function applyCheckpoint(m) {
     r.yaw += angDiff(r.yaw, a[6]) * (far ? 1 : own ? .12 : .5); r.shield = a[7]; r.target = Battle.robots[a[8]] || null; r.retarget = 2; r.dealt = a[9];
     if (!own) { r.alt = a[10]; r.inp.f = a[11]; r.inp.t = a[12]; r.inp.fire = !!a[13]; r.inp.u = a[14]; }
     if (Array.isArray(a[15])) r.parts.forEach((p, j) => { const h = a[15][j]; if (!p.dead && h >= 0) p.hp = h; });
+    const wl = a[16], wb = Array.isArray(wl) ? World.boxes[wl[0]] : null; r.wall = wb && !wb.dead ? { b: wb, nx: Math.sign(wl[1]) || 0, nz: Math.sign(wl[2]) || 0 } : null;
+    if (r.stats.tent) {
+      for (const p of r.parts) if (p.tn) p.tn.mode = 0;
+      if (Array.isArray(a[17])) for (const e of a[17]) {
+        if (!Array.isArray(e)) continue; const p = r.parts[e[0]]; if (!p || p.dead || p.t !== 'tentacle') continue;
+        const s = p.tn || (p.tn = { mode: 0, robot: null, part: null, box: null, pt: V(), len: 0 }), o = Battle.robots[e[2]], q = o && o.parts[e[3]]; if (e[1] === 1 && (!o || !o.alive || !q || q.dead)) continue;
+        Object.assign(s, { mode: e[1] === 1 ? 1 : 2, robot: o || null, part: q || null, box: World.boxes[e[8]] || null, len: +e[7] || 2 }); s.pt.set(+e[4] || 0, +e[5] || 0, +e[6] || 0);
+      }
+    }
   });
 }
 function applyEvents(list) {
   if (!Battle.on || !Array.isArray(list)) return; const dirty = new Set();
   for (const e of list) {
-    if (!Array.isArray(e)) continue; const r = Battle.robots[e[1]]; if (!r || !r.alive) continue;
+    if (!Array.isArray(e)) continue; if (e[0] === 'x') { const b = World.boxes[e[1]]; if (b) breakBox(b); continue; } const r = Battle.robots[e[1]]; if (!r || !r.alive) continue;
     if (e[0] === 'b') { const p = r.parts[e[2]]; if (p && !p.dead) { p.hp = 0; breakPart(r, p, null, !!e[3]); dirty.add(r); } }
     else if (e[0] === 'd') destroyRobot(r);
   }
@@ -1212,8 +1457,8 @@ function applyEvents(list) {
 // client -> host: only the pilot's stick
 function netClientTick(dt) {
   const r = Battle.robots.find(r => r.local); if (!r || !r.pilot) return; Net.inT -= dt;
-  const i = r.inp, s = i.f + ',' + i.t + ',' + (i.fire ? 1 : 0) + ',' + i.u; if (Net.inT > 0 || (s === Net.lastIn && Net.inT > -.25)) return;
-  Net.lastIn = s; Net.inT = .06; netToHost({ t: 'in', f: i.f, tn: i.t, fire: i.fire, u: i.u });
+  const i = r.inp, s = i.f + ',' + i.t + ',' + (i.fire ? 1 : 0) + ',' + i.u + ',' + (i.g ? 1 : 0) + (i.a ? 1 : 0) + i.rl; if (Net.inT > 0 || (s === Net.lastIn && Net.inT > -.25)) return;
+  Net.lastIn = s; Net.inT = .06; netToHost({ t: 'in', f: i.f, tn: i.t, fire: i.fire, u: i.u, g: i.g, a: i.a, rl: i.rl });
 }
 function netFrame() {
   if (Net.role === 'host' && Net.phase === 'build' && performance.now() > Net.deadline) {
@@ -1334,7 +1579,7 @@ function shieldMat(color) {
 }
 function makeRobot(entry, idx) {
   const D = entry.design, r = { idx, name: D.name, owner: entry.owner, design: D, alive: true, root: new T.Group(), tilt: new T.Group(), parts: [], pos: V(), vel: V(), yaw: 0, dealt: 0, lost: 0,
-    shield: 0, shieldMax: 0, shieldCd: 0, shieldFlash: 0, target: null, retarget: 0, orbit: idx % 2 ? 1 : -1, alt: 6 + idx * 1.3, center: V(), throttle: 0, fspeed: 0, push: V(), stun: 0, pilot: !!entry.pilot, local: !!entry.local, human: !!entry.human, keys: entry.keys | 0, pid: entry.pid || null, inp: { f: 0, t: 0, fire: false, u: 0 }, hex: '#' + new T.Color(D.paint).getHexString() };
+    shield: 0, shieldMax: 0, shieldCd: 0, shieldFlash: 0, target: null, retarget: 0, orbit: idx % 2 ? 1 : -1, alt: 6 + idx * 1.3, center: V(), throttle: 0, fspeed: 0, push: V(), stun: 0, pilot: !!entry.pilot, local: !!entry.local, human: !!entry.human, keys: entry.keys | 0, pid: entry.pid || null, inp: { f: 0, t: 0, fire: false, u: 0, g: false, a: false, rl: 0 }, wall: null, wallCd: 0, slide: 0, slideYaw: 0, slideAge: 0, slideBox: null, slideSign: 1, noLos: 0, fling: null, air: false, roped: false, tnCd: 0, up: V(0, 1, 0), stepping: 0, maxStep: 1, aiAnchor: null, hex: '#' + new T.Color(D.paint).getHexString() };
   r.root.add(r.tilt);
   for (const p of D.parts) {
     const def = PARTS[p.t], node = makePartNode(p.t, D); node.quaternion.copy(DIR_Q[p.d]); r.tilt.add(node);
@@ -1363,10 +1608,11 @@ function battleClear() {
   Battle.robots = []; Battle.proj = []; Battle.debris = []; Battle.scorch = []; Battle.on = false; flash.intensity = 0; $('#count').textContent = '';
 }
 function battleStart(entries) {
-  battleClear(); Object.assign(Battle, { on: true, time: 0, count: 3.6, over: 0, ended: false, shown: false, winner: null, timeout: false, slow: 0, cardT: 0, paid: false }); Net.ev = []; Net.cpT = 0; Net.lastIn = '';
+  battleClear(); buildArena(Game.arena); Object.assign(Battle, { on: true, time: 0, count: 3.6, over: 0, ended: false, shown: false, winner: null, timeout: false, slow: 0, cardT: 0, paid: false }); Net.ev = []; Net.cpT = 0; Net.lastIn = '';
   const n = entries.length;
   entries.forEach((e, i) => {
     const r = makeRobot(e, i), a = i / n * 2 * PI + PI / 2; r.pos.set(Math.cos(a) * 17, 0, Math.sin(a) * 17); r.yaw = Math.atan2(-r.pos.x, -r.pos.z);
+    if (World.kind === 'foundry' && !r.pilot) r.alt += 5;   // AI flyers cruise above the rooftops
     robotWorld(r); Battle.robots.push(r);
   });
   $('#cards').innerHTML = Battle.robots.map(r => `<div class="rc glass" id="rc${r.idx}"><div class="rc-top"><i class="dot" style="background:${r.hex}"></i><b>${esc(r.name)}</b><small>${esc(r.owner)}</small></div>
@@ -1451,7 +1697,7 @@ function segHit(owner, a, b) {
     if (r.shield > 0 && a.distanceTo(r.center) > sr) { const t = segSphere(a, _sd, l2, r.center, sr); if (t >= 0 && t < bt) { bt = t; best = { robot: r, shield: true }; } continue; }
     for (const p of r.parts) { if (p.dead) continue; const t = segSphere(a, _sd, l2, p.wpos, .62); if (t >= 0 && t < bt) { bt = t; best = { robot: r, part: p }; } }
   }
-  if (best) best.point = a.clone().addScaledVector(_sd, bt); return best;
+  if (best) { best.point = a.clone().addScaledVector(_sd, bt); best.t = bt; } return best;
 }
 function partNear(owner, pt, rad) {
   let best = null, bd = rad;
@@ -1468,7 +1714,7 @@ function robotStep(r, dt) {
   const S = r.stats, P = r.pilot ? r.inp : null;
   if (r.stun > 0) r.stun -= dt;
   const slow = r.stun > 0 ? .4 : 1, sp = S.speed * slow, tn = S.turn * slow;
-  r.push.multiplyScalar(Math.exp(-3 * dt)); r.retarget -= dt;
+  r.push.multiplyScalar(Math.exp(-3 * dt)); r.retarget -= dt; r.wallCd -= dt; if ((r.slideAge += dt) > 2.5) r.slideBox = null;
   if (!r.target || !r.target.alive || r.retarget <= 0) {
     let best = null, bd = 1e9; const hx = Math.sin(r.yaw), hz = Math.cos(r.yaw);
     for (const o of Battle.robots) if (o !== r && o.alive) {
@@ -1478,22 +1724,26 @@ function robotStep(r, dt) {
     }
     r.target = best; r.retarget = P ? .5 : 2;
   }
-  const t = r.target; let wx = 0, wz = 0, throttle = 0;
+  const t = r.target;
+  if (!P) aiLimbs(r, t);
+  if (r.wall && wallStep(r, dt, P, sp, t)) return;
+  let wx = 0, wz = 0, throttle = 0;
   if (P) {
     // Direct control: the pilot steers and throttles; weapons still track on their own mounts.
     r.yaw += P.t * Math.min(tn, 1.9) * dt; throttle = P.f; wx = Math.sin(r.yaw) * P.f * sp; wz = Math.cos(r.yaw) * P.f * sp;
-    if (S.mode === 'fly') r.alt = clamp(r.alt + P.u * 7 * dt, 1.2, 18);
+    if (S.mode === 'fly') r.alt = clamp(r.alt + P.u * 7 * dt, 1.2, 26);
   } else {
     let wantYaw = r.yaw; const ax = Math.sin(r.yaw), az = Math.cos(r.yaw);
     if (t) {
       const dx = t.center.x - r.center.x, dz = t.center.z - r.center.z, dist = Math.hypot(dx, dz) || .001, bearing = Math.atan2(dx, dz), inR = S.maxRange > 0 && dist <= S.maxRange * 1.02;
       wantYaw = bearing - (inR ? S.wYaw : 0);
-      const pref = (S.mode === 'fly' && S.pref > 0) ? Math.max(S.pref, 11) : S.pref;
+      const pref = r.noLos > 1 ? 0 : (S.mode === 'fly' && S.pref > 0) ? Math.max(S.pref, 11) : S.pref;   // nothing to shoot at from here: close in and get round the cover
       if (S.mode === 'ground' || S.mode === 'static') {
         const al = Math.max(0, Math.cos(angDiff(r.yaw, bearing)));
-        if (pref === 0) throttle = Math.max(.3, al);
+        if (pref === 0 || r.aiAnchor) throttle = Math.max(.3, al);
         else if (inR && Math.abs(S.wYaw) > .6) throttle = .7;
         else if (dist > pref + 1.5) throttle = al; else if (dist < pref - 3) throttle = -.7 * al;
+        if (r.slide > 0) { r.slide -= dt; wantYaw = r.slideYaw; throttle = Math.max(0, Math.cos(angDiff(r.yaw, wantYaw))); }   // feeling its way round a building
         wx = ax * throttle * sp; wz = az * throttle * sp;
       } else {
         const rx = dx / dist, rz = dz / dist, k = pref === 0 ? 1 : clamp((dist - pref) / 4, -1, 1), o = pref > 0 ? .55 * r.orbit : 0;
@@ -1504,26 +1754,46 @@ function robotStep(r, dt) {
     r.yaw += clamp(angDiff(r.yaw, wantYaw), -tn * dt, tn * dt);
   }
   wx += r.push.x; wz += r.push.z;
-  const fx = Math.sin(r.yaw), fz = Math.cos(r.yaw), grounded = S.mode === 'ground' || S.mode === 'static';
+  const fx = Math.sin(r.yaw), fz = Math.cos(r.yaw), grounded = S.mode === 'ground' || S.mode === 'static', y0 = r.pos.y, fl = floorAt(r.pos.x, r.pos.z, y0);
+  r.air = grounded && y0 > fl + .05;
   let vy = r.vel.y;
-  if (S.mode === 'fly') { const altT = P || !t || S.pref !== 0 ? r.alt : Math.max(.4, t.center.y + .2 - r.coreH); vy = lerp(vy, clamp((altT - r.pos.y) * 1.6, -7, 2 + 6 * (S.lift / S.mass - 1)) + r.push.y, damp(3, dt)); }
-  else if (S.mode === 'hover') { const altT = .7 + Math.sin(Battle.time * 2 + r.idx) * .12; vy = lerp(vy, clamp((altT - r.pos.y) * 4, -8, 4), damp(5, dt)); }
+  if (S.mode === 'fly') { const altT = Math.max(fl + 1.2, P || !t || S.pref !== 0 ? r.alt : Math.max(.4, t.center.y + .2 - r.coreH)); vy = lerp(vy, clamp((altT - r.pos.y) * 1.6, -7, 2 + 6 * (S.lift / S.mass - 1)) + r.push.y, damp(3, dt)); }
+  else if (S.mode === 'hover') { const altT = fl + .7 + Math.sin(Battle.time * 2 + r.idx) * .12; vy = lerp(vy, clamp((altT - r.pos.y) * 4, -8, 4), damp(5, dt)); }
   else vy -= 28 * dt;
-  if (!(grounded && r.pos.y > .05)) { const k = damp(S.mode === 'ground' ? S.accel * 1.6 : S.accel, dt); r.vel.x = lerp(r.vel.x, wx, k); r.vel.z = lerp(r.vel.z, wz, k); }
-  r.vel.y = vy; r.pos.addScaledVector(r.vel, dt);
-  if (r.pos.y <= 0) {
-    r.pos.y = 0;
-    if (r.vel.y < -9) { const dm = (-r.vel.y - 9) * 11; r.vel.y = 0; cam.shake = Math.max(cam.shake, .5); Sfx.play('thump'); for (let i = 0; i < 8; i++) PS.emit(r.pos.x + rnd(-2, 2), .3, r.pos.z + rnd(-2, 2), rnd(-3, 3), rnd(.5, 2), rnd(-3, 3), 1 + rnd(1), 1, 3.5, .32, .3, .27, .4, .3, 1.5);
-      for (const p of r.parts.filter(p => !p.dead).sort((a, b) => a.y - b.y).slice(0, 4)) hurt(r, p, dm, null, null); }
-    else if (r.vel.y < 0) r.vel.y = 0;
+  if (!r.air) { const k = damp(S.mode === 'ground' ? S.accel * 1.6 : S.accel, dt); r.vel.x = lerp(r.vel.x, wx, k); r.vel.z = lerp(r.vel.z, wz, k); }
+  else if (P && r.roped) { r.vel.x += fx * P.f * 10 * dt; r.vel.z += fz * P.f * 10 * dt; }   // pump the swing
+  if (r.fling) { if (!r.air) r.fling = null; else if (r.pos.y >= r.fling.y) { r.vel.x = r.fling.x; r.vel.z = r.fling.z; r.fling = null; } }
+  r.roped = false; r.vel.y = vy; r.pos.addScaledVector(r.vel, dt);
+  const f2 = floorAt(r.pos.x, r.pos.z, y0);
+  if (r.pos.y <= f2) {
+    r.pos.y = f2;
+    if (r.vel.y < -9) {
+      const dm = (-r.vel.y - 9) * 11, hard = -r.vel.y; r.vel.y = 0; cam.shake = Math.max(cam.shake, .5); Sfx.play('thump'); for (let i = 0; i < 8; i++) PS.emit(r.pos.x + rnd(-2, 2), f2 + .3, r.pos.z + rnd(-2, 2), rnd(-3, 3), rnd(.5, 2), rnd(-3, 3), 1 + rnd(1), 1, 3.5, .32, .3, .27, .4, .3, 1.5);
+      if (f2 > 0) for (const b of World.boxes) if (b.hp && !b.dead && b.y1 === f2 && r.pos.x > b.x0 && r.pos.x < b.x1 && r.pos.z > b.z0 && r.pos.z < b.z1) hurtBox(b, S.mass * hard * 2.5);
+      if (!S.climb) for (const p of r.parts.filter(p => !p.dead).sort((a, b) => a.y - b.y).slice(0, 4)) hurt(r, p, dm, null, null);   // legs soak up a fall
+    } else if (r.vel.y < 0) r.vel.y = 0;
+  }
+  if (World.boxes.length) {
+    const hit = worldCollide(r.pos, clamp(S.radius * .65, 1.1, 2.8), 2.6);
+    if (hit) {
+      const vn = -(r.vel.x * hit.nx + r.vel.z * hit.nz); if (vn > 0) { if (hit.b.hp && vn > 8) hurtBox(hit.b, S.mass * vn * 3); r.vel.x += hit.nx * vn; r.vel.z += hit.nz * vn; }
+      const into = -(fx * hit.nx + fz * hit.nz), tall = r.pos.y < hit.b.y1 - 1;
+      if (S.climb && tall && !r.air && r.wallCd <= 0 && (P ? P.f > .2 && into > .35 : t && t.pos.y > r.pos.y + 3)) r.wall = hit;
+      else if (!P && t && grounded) {
+        // pick a way round once and keep to it, so the machine circles the building instead of dithering
+        if (r.slideBox !== hit.b) { const dot = -hit.nz * (t.pos.x - r.pos.x) + hit.nx * (t.pos.z - r.pos.z); r.slideSign = (Math.abs(dot) < 1.5 ? r.orbit : dot) < 0 ? -1 : 1; r.slideBox = hit.b; }
+        r.slideAge = 0; r.slide = .7; r.slideYaw = Math.atan2(-hit.nz * r.slideSign + hit.nx * .25, hit.nx * r.slideSign + hit.nz * .25);
+      }
+    }
   }
   const rr = Math.hypot(r.pos.x, r.pos.z), lim = RA - 1 - Math.min(S.radius, 4); if (rr > lim) { r.pos.x *= lim / rr; r.pos.z *= lim / rr; }
   r.throttle = throttle; r.fspeed = r.vel.x * fx + r.vel.z * fz;
-  const air = !grounded, lat = r.vel.x * fz - r.vel.z * fx;
-  r.tilt.rotation.x = lerp(r.tilt.rotation.x, air ? clamp(r.fspeed * .028, -.3, .3) : 0, damp(4, dt));
-  r.tilt.rotation.z = lerp(r.tilt.rotation.z, air ? clamp(-lat * .028, -.3, .3) : 0, damp(4, dt));
+  const fly = !grounded, lat = r.vel.x * fz - r.vel.z * fx;
+  r.tilt.rotation.x = lerp(r.tilt.rotation.x, fly ? clamp(r.fspeed * .028, -.3, .3) : 0, damp(4, dt));
+  r.tilt.rotation.z = lerp(r.tilt.rotation.z, fly ? clamp(-lat * .028, -.3, .3) : 0, damp(4, dt));
 }
 function robotAnim(r, dt) {
+  limbAnim(r, dt);
   const air = r.stats.mode === 'fly' || r.pos.y > .4;
   for (const p of r.parts) {
     if (p.dead) continue; const u = p.node.userData;
@@ -1556,9 +1826,9 @@ function collisions() {
 }
 
 // ---------- weapons ----------
-const FREE_FIRE = { bullet: 1, shell: 1, beam: 1, flame: 1 };
+const LOS_KIND = { bullet: 1, shell: 1, beam: 1, flame: 1, arc: 1 }, FREE_FIRE = { bullet: 1, shell: 1, beam: 1, flame: 1 };
 function fireWeapons(r, dt) {
-  r.tilt.getWorldQuaternion(_rq); const trigger = r.pilot ? r.inp.fire : true;
+  r.tilt.getWorldQuaternion(_rq); const trigger = r.pilot ? r.inp.fire : true; let sawClear = false, sawBlocked = false;
   for (const p of r.parts) {
     if (p.dead) continue; const w = p.def.w; if (!w) continue; if (p.beam) p.beam.visible = false;
     const t = r.target && r.target.alive ? r.target : null, fw = _a.copy(DIRS[p.d]).applyQuaternion(_rq), u = p.node.userData;
@@ -1574,12 +1844,13 @@ function fireWeapons(r, dt) {
       if (w.speed && w.kind !== 'missile') { tp.addScaledVector(t.vel, dist / w.speed); dist = tp.distanceTo(p.wpos); }
       const dir = _d.subVectors(tp, p.wpos).divideScalar(dist || 1), inCone = fw.dot(dir) >= Math.cos(w.cone * PI / 180) - 1e-6, inRange = dist <= w.range && dist >= (w.minRange || 0);
       if (inCone && u.aim) { aimed = true; _q.copy(_rq).multiply(DIR_Q[p.d]).invert(); _e.copy(dir).applyQuaternion(_q); _q2.setFromUnitVectors(ZV, _e); u.aim.quaternion.slerp(_q2, damp(12, dt)); }
-      if (inCone && inRange) { onTarget = true; if (trigger) shoot(r, p, w, t, V().copy(p.wpos).addScaledVector(dir, p.def.muzzle || .8), dir.clone(), fw.clone(), dist, dt); }
+      if (inCone && inRange) { onTarget = true; const los = r.pilot || !World.boxes.length || !LOS_KIND[w.kind] ? null : worldRay(p.wpos, tp); if (los && !los.b.hp) sawBlocked = true; else sawClear = true; if (trigger && (!los || los.b.hp)) shoot(r, p, w, t, V().copy(p.wpos).addScaledVector(dir, p.def.muzzle || .8), dir.clone(), fw.clone(), dist, dt); }
     }
     // A pilot holding the trigger fires straight ahead even with nothing in the arc: that is how a rear-facing flame jet becomes a booster.
     if (!onTarget && r.pilot && r.inp.fire && FREE_FIRE[w.kind]) { const f = fw.clone(); shoot(r, p, w, null, V().copy(p.wpos).addScaledVector(f, p.def.muzzle || .8), f, f, w.range, dt); }
     if (!aimed && u.aim) u.aim.quaternion.slerp(QI, damp(3, dt));
   }
+  r.noLos = sawClear ? 0 : sawBlocked ? r.noLos + dt : Math.max(0, r.noLos - dt * .5);
 }
 function shoot(r, p, w, t, mz, dir, fw, dist, dt) {
   const reload = () => { p.cd = (1 / w.rof) * (.88 + Math.random() * .24); };
@@ -1604,7 +1875,8 @@ function shoot(r, p, w, t, mz, dir, fw, dist, dt) {
       break;
     }
     case 'beam': {
-      const end = V().copy(mz).addScaledVector(dir, w.range), h = segHit(r, mz, end);
+      const end = V().copy(mz).addScaledVector(dir, w.range); let h = segHit(r, mz, end); const wh = World.boxes.length ? worldRay(mz, end) : null;
+      if (wh && (!h || wh.t < h.t)) { end.copy(wh.point); hurtBox(wh.b, w.dps * dt); h = null; if (Math.random() < dt * 40) fxSparks(end, 2); }
       if (h) { end.copy(h.point); if (Math.random() < dt * 40) fxSparks(end, 2); }
       showBeam(p, mz, end, r); Sfx.play('laser', 130);
       if (h) { if (h.shield) shieldHit(h.robot, w.dps * dt, end); else hurt(h.robot, h.part, w.dps * dt, dir, r); }
@@ -1682,6 +1954,7 @@ function addProj(kind, owner, pos, vel, w) {
   Battle.proj.push(p); return p;
 }
 function blast(pt, rad, dmg, owner, direct, dir) {
+  for (const b of World.boxes) if (b.hp && !b.dead && Math.hypot(pt.x - clamp(pt.x, b.x0, b.x1), pt.y - clamp(pt.y, b.y0, b.y1), pt.z - clamp(pt.z, b.z0, b.z1)) < rad) hurtBox(b, dmg);
   fxExplosion(pt, rad * .42); Sfx.play(rad > 3 ? 'cannon' : 'thump', 50);
   for (const r of Battle.robots) {
     if (r === owner || !r.alive) continue; const sr = r.stats.radius + .6, dc = r.center.distanceTo(pt); if (dc > sr + rad) continue;
@@ -1707,8 +1980,9 @@ function projStep(dt) {
       PS.emit(p.pos.x, p.pos.y, p.pos.z, rnd(-.3, .3), rnd(0, .5), rnd(-.3, .3), .7 + rnd(.5), .35, 1.3, .75, .75, .76, .32);
     }
     _b.copy(p.pos).addScaledVector(p.vel, dt); _d.copy(p.vel).normalize();
-    const h = segHit(p.owner, p.pos, _b);
-    if (h) {
+    let h = segHit(p.owner, p.pos, _b); const wh = World.boxes.length ? worldRay(p.pos, _b) : null;
+    if (wh && (!h || wh.t < h.t)) { dead = true; h = null; if (w.splash) blast(wh.point, w.splash, w.dmg, p.owner, null, null); else { fxSparks(wh.point, 3); hurtBox(wh.b, w.dmg); } }
+    else if (h) {
       dead = true; const dir = _d.clone();
       if (h.shield) { shieldHit(h.robot, w.dmg, h.point); if (w.splash) fxExplosion(h.point, w.splash * .3, true); }
       else if (w.splash) blast(h.point, w.splash, w.dmg, p.owner, h.part, dir);
@@ -1744,9 +2018,10 @@ function simStep(dt) {
   Battle.time += dt; const R = Battle.robots, client = Net.role === 'client';
   for (const r of R) if (r.alive) robotStep(r, dt);
   for (const r of R) if (r.alive) robotWorld(r);
+  for (const r of R) if (r.alive) tentacles(r, dt);
   collisions();
   for (const r of R) if (r.alive) { fireWeapons(r, dt); if (r.alive) robotAnim(r, dt); }
-  projStep(dt); wellTick(dt);
+  projStep(dt); wellTick(dt); ventTick(dt);
   if (Net.role === 'host') netHostTick(dt);
   const alive = R.filter(r => r.alive);
   if (!client && !Battle.ended && (alive.length <= 1 || Battle.time >= Battle.limit)) {
@@ -1791,11 +2066,12 @@ function battleTick(dt) {
 // ---- e_main.js ----
 // Match flow, menu, piloting input and the frame loop.
 const INF = 1e9, fmtBudget = b => b >= 1e8 ? '∞' : (+b).toLocaleString('en-US');
-const Game = { state: 'menu', mode: 'local', n: 2, buildTime: 180, budget: 1000, pilot: !matchMedia('(pointer: coarse)').matches, players: [], turn: -1,
+const Game = { state: 'menu', mode: 'local', arena: 'foundry', n: 2, buildTime: 180, budget: 1000, pilot: !matchMedia('(pointer: coarse)').matches, players: [], turn: -1,
   slots: [{ name: 'Player One', human: true }, { name: 'Player Two', human: false }, { name: 'Player Three', human: false }] };
 const Show = { group: new T.Group(), spin: [] };
 
 function setState(s) {
+  if (s !== 'battle' && s !== 'results' && World.kind !== 'ground') buildArena('ground');   // the bench always stands in the open
   Game.state = s; for (const el of $$('.screen')) el.hidden = el.id !== s;
   viewShift = s === 'menu' ? .17 : 0; resize(); Music.mode = s === 'battle' || s === 'results' ? 'combat' : 'garage'; refreshCredits();
 }
@@ -1833,6 +2109,7 @@ function initMenu() {
   seg($('#segTime'), [1, 2, 3, 4, 5].map(m => [m * 60, m + ' min']), () => Game.buildTime, v => { Game.buildTime = +v; });
   seg($('#segBudget'), [[500, '500'], [1000, '1,000'], [1800, '1,800'], [3000, '3,000'], [INF, '∞']], () => Game.budget, v => { Game.budget = +v; });
   seg($('#segPilot'), [['1', 'You drive'], ['0', 'Autopilot']], () => Game.pilot ? 1 : 0, v => { Game.pilot = v === '1'; });
+  seg($('#segArena'), ARENAS, () => Game.arena, v => { Game.arena = v; });
   renderSlots();
   $('#btnStart').onclick = () => { Sfx.init(); Sfx.play('go'); netClose(); let first = true; Game.players = Game.slots.slice(0, Game.n).map((s, i) => { const p = { name: s.name.trim() || 'Player ' + (i + 1), human: s.human, design: null, saved: s.human && first }; if (s.human) first = false; return p; }); Game.turn = -1; nextTurn(); };
   $('#btnGarage').onclick = () => { Sfx.init(); netClose(); Show.group.visible = false; setState('build'); builderOpen({ name: 'Garage', human: true, design: null, saved: true, free: true }, 0); };
@@ -1871,7 +2148,7 @@ function startBattleWith(entries) {
   Show.group.visible = false; plinth.visible = false; if (Builder.on) builderClose(); setState('battle'); battleStart(entries);
   const mine = Battle.robots.filter(r => r.local && r.pilot), online = Game.mode === 'online';
   Battle.chase = mine.length === 1 ? mine[0] : null;
-  $('#btHint').textContent = !mine.length ? '' : mine.length === 1 ? 'W A S D drive · Space fire · Q E altitude · drag to look' : 'Player one: W A S D + Space · Player two: arrows + Enter' + (mine.length > 2 ? ' · Player three: I J K L + H' : '');
+  $('#btHint').textContent = !mine.length ? '' : mine.length === 1 ? 'W A S D drive, forward into a wall to climb · Space fire · F grab · G anchor · R C reel · Q E altitude' : 'Player one: W A S D + Space · Player two: arrows + Enter' + (mine.length > 2 ? ' · Player three: I J K L + H' : '');
   cam.gph = Battle.chase ? 1.22 : 1.16; cam.zoom = 1; cam.gth = .4; Battle.speed = 1; $('#btnSpeed').textContent = 'Speed 1×'; $('#btnSpeed').hidden = online;
 }
 function showResults() {
@@ -1891,13 +2168,13 @@ function showResults() {
 
 // ---------- input ----------
 const KEYS = [
-  { f: 'KeyW', b: 'KeyS', l: 'KeyA', r: 'KeyD', fire: 'Space', up: 'KeyE', dn: 'KeyQ' },
-  { f: 'ArrowUp', b: 'ArrowDown', l: 'ArrowLeft', r: 'ArrowRight', fire: 'Enter', up: 'Period', dn: 'Comma' },
+  { f: 'KeyW', b: 'KeyS', l: 'KeyA', r: 'KeyD', fire: 'Space', up: 'KeyE', dn: 'KeyQ', grab: 'KeyF', anchor: 'KeyG', rin: 'KeyR', rout: 'KeyC' },
+  { f: 'ArrowUp', b: 'ArrowDown', l: 'ArrowLeft', r: 'ArrowRight', fire: 'Enter', up: 'Period', dn: 'Comma', grab: 'Slash', anchor: 'Quote', rin: 'Semicolon', rout: 'KeyP' },
   { f: 'KeyI', b: 'KeyK', l: 'KeyJ', r: 'KeyL', fire: 'KeyH', up: 'KeyO', dn: 'KeyU' }];
 const keyDown = {};
 function readKeys(r, solo) {
   const d = n => (solo ? KEYS.slice(0, 2) : [KEYS[r.keys] || KEYS[0]]).some(k => keyDown[k[n]]) ? 1 : 0, i = r.inp;
-  i.f = d('f') - d('b'); i.t = d('l') - d('r'); i.fire = !!d('fire'); i.u = d('up') - d('dn');
+  i.f = d('f') - d('b'); i.t = d('l') - d('r'); i.fire = !!d('fire'); i.u = d('up') - d('dn'); i.rl = d('rout') - d('rin');
 }
 function initInput() {
   const ptr = new Map(); let drag = 0, downT = 0, downBtn = 0, pinch = 0;
@@ -1914,7 +2191,9 @@ function initInput() {
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', e => ptr.delete(e.pointerId));
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('wheel', e => { e.preventDefault(); cam.zoom = clamp(cam.zoom * Math.exp(e.deltaY * .0011), .35, 2.4); }, { passive: false });
-  addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; keyDown[e.code] = true; if (Game.state === 'battle' && (e.code === 'Space' || e.code === 'Enter' || e.code.startsWith('Arrow'))) e.preventDefault(); });
+  addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; keyDown[e.code] = true;
+    if (!e.repeat && Battle.on) for (const r of Battle.robots) if (r.alive && r.local && r.pilot) { const ks = Battle.chase ? KEYS.slice(0, 2) : [KEYS[r.keys] || KEYS[0]]; if (ks.some(k => k.grab === e.code)) r.inp.g = !r.inp.g; if (ks.some(k => k.anchor === e.code)) r.inp.a = !r.inp.a; }
+    if (Game.state === 'battle' && (e.code === 'Space' || e.code === 'Enter' || e.code.startsWith('Arrow'))) e.preventDefault(); });
   addEventListener('keyup', e => { keyDown[e.code] = false; });
   addEventListener('blur', () => { for (const k in keyDown) keyDown[k] = false; });
 }

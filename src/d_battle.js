@@ -10,7 +10,7 @@ function shieldMat(color) {
 }
 function makeRobot(entry, idx) {
   const D = entry.design, r = { idx, name: D.name, owner: entry.owner, design: D, alive: true, root: new T.Group(), tilt: new T.Group(), parts: [], pos: V(), vel: V(), yaw: 0, dealt: 0, lost: 0,
-    shield: 0, shieldMax: 0, shieldCd: 0, shieldFlash: 0, target: null, retarget: 0, orbit: idx % 2 ? 1 : -1, alt: 6 + idx * 1.3, center: V(), throttle: 0, fspeed: 0, push: V(), stun: 0, pilot: !!entry.pilot, local: !!entry.local, human: !!entry.human, keys: entry.keys | 0, pid: entry.pid || null, inp: { f: 0, t: 0, fire: false, u: 0 }, hex: '#' + new T.Color(D.paint).getHexString() };
+    shield: 0, shieldMax: 0, shieldCd: 0, shieldFlash: 0, target: null, retarget: 0, orbit: idx % 2 ? 1 : -1, alt: 6 + idx * 1.3, center: V(), throttle: 0, fspeed: 0, push: V(), stun: 0, pilot: !!entry.pilot, local: !!entry.local, human: !!entry.human, keys: entry.keys | 0, pid: entry.pid || null, inp: { f: 0, t: 0, fire: false, u: 0, g: false, a: false, rl: 0 }, wall: null, wallCd: 0, slide: 0, slideYaw: 0, slideAge: 0, slideBox: null, slideSign: 1, noLos: 0, fling: null, air: false, roped: false, tnCd: 0, up: V(0, 1, 0), stepping: 0, maxStep: 1, aiAnchor: null, hex: '#' + new T.Color(D.paint).getHexString() };
   r.root.add(r.tilt);
   for (const p of D.parts) {
     const def = PARTS[p.t], node = makePartNode(p.t, D); node.quaternion.copy(DIR_Q[p.d]); r.tilt.add(node);
@@ -39,10 +39,11 @@ function battleClear() {
   Battle.robots = []; Battle.proj = []; Battle.debris = []; Battle.scorch = []; Battle.on = false; flash.intensity = 0; $('#count').textContent = '';
 }
 function battleStart(entries) {
-  battleClear(); Object.assign(Battle, { on: true, time: 0, count: 3.6, over: 0, ended: false, shown: false, winner: null, timeout: false, slow: 0, cardT: 0, paid: false }); Net.ev = []; Net.cpT = 0; Net.lastIn = '';
+  battleClear(); buildArena(Game.arena); Object.assign(Battle, { on: true, time: 0, count: 3.6, over: 0, ended: false, shown: false, winner: null, timeout: false, slow: 0, cardT: 0, paid: false }); Net.ev = []; Net.cpT = 0; Net.lastIn = '';
   const n = entries.length;
   entries.forEach((e, i) => {
     const r = makeRobot(e, i), a = i / n * 2 * PI + PI / 2; r.pos.set(Math.cos(a) * 17, 0, Math.sin(a) * 17); r.yaw = Math.atan2(-r.pos.x, -r.pos.z);
+    if (World.kind === 'foundry' && !r.pilot) r.alt += 5;   // AI flyers cruise above the rooftops
     robotWorld(r); Battle.robots.push(r);
   });
   $('#cards').innerHTML = Battle.robots.map(r => `<div class="rc glass" id="rc${r.idx}"><div class="rc-top"><i class="dot" style="background:${r.hex}"></i><b>${esc(r.name)}</b><small>${esc(r.owner)}</small></div>
@@ -127,7 +128,7 @@ function segHit(owner, a, b) {
     if (r.shield > 0 && a.distanceTo(r.center) > sr) { const t = segSphere(a, _sd, l2, r.center, sr); if (t >= 0 && t < bt) { bt = t; best = { robot: r, shield: true }; } continue; }
     for (const p of r.parts) { if (p.dead) continue; const t = segSphere(a, _sd, l2, p.wpos, .62); if (t >= 0 && t < bt) { bt = t; best = { robot: r, part: p }; } }
   }
-  if (best) best.point = a.clone().addScaledVector(_sd, bt); return best;
+  if (best) { best.point = a.clone().addScaledVector(_sd, bt); best.t = bt; } return best;
 }
 function partNear(owner, pt, rad) {
   let best = null, bd = rad;
@@ -144,7 +145,7 @@ function robotStep(r, dt) {
   const S = r.stats, P = r.pilot ? r.inp : null;
   if (r.stun > 0) r.stun -= dt;
   const slow = r.stun > 0 ? .4 : 1, sp = S.speed * slow, tn = S.turn * slow;
-  r.push.multiplyScalar(Math.exp(-3 * dt)); r.retarget -= dt;
+  r.push.multiplyScalar(Math.exp(-3 * dt)); r.retarget -= dt; r.wallCd -= dt; if ((r.slideAge += dt) > 2.5) r.slideBox = null;
   if (!r.target || !r.target.alive || r.retarget <= 0) {
     let best = null, bd = 1e9; const hx = Math.sin(r.yaw), hz = Math.cos(r.yaw);
     for (const o of Battle.robots) if (o !== r && o.alive) {
@@ -154,22 +155,26 @@ function robotStep(r, dt) {
     }
     r.target = best; r.retarget = P ? .5 : 2;
   }
-  const t = r.target; let wx = 0, wz = 0, throttle = 0;
+  const t = r.target;
+  if (!P) aiLimbs(r, t);
+  if (r.wall && wallStep(r, dt, P, sp, t)) return;
+  let wx = 0, wz = 0, throttle = 0;
   if (P) {
     // Direct control: the pilot steers and throttles; weapons still track on their own mounts.
     r.yaw += P.t * Math.min(tn, 1.9) * dt; throttle = P.f; wx = Math.sin(r.yaw) * P.f * sp; wz = Math.cos(r.yaw) * P.f * sp;
-    if (S.mode === 'fly') r.alt = clamp(r.alt + P.u * 7 * dt, 1.2, 18);
+    if (S.mode === 'fly') r.alt = clamp(r.alt + P.u * 7 * dt, 1.2, 26);
   } else {
     let wantYaw = r.yaw; const ax = Math.sin(r.yaw), az = Math.cos(r.yaw);
     if (t) {
       const dx = t.center.x - r.center.x, dz = t.center.z - r.center.z, dist = Math.hypot(dx, dz) || .001, bearing = Math.atan2(dx, dz), inR = S.maxRange > 0 && dist <= S.maxRange * 1.02;
       wantYaw = bearing - (inR ? S.wYaw : 0);
-      const pref = (S.mode === 'fly' && S.pref > 0) ? Math.max(S.pref, 11) : S.pref;
+      const pref = r.noLos > 1 ? 0 : (S.mode === 'fly' && S.pref > 0) ? Math.max(S.pref, 11) : S.pref;   // nothing to shoot at from here: close in and get round the cover
       if (S.mode === 'ground' || S.mode === 'static') {
         const al = Math.max(0, Math.cos(angDiff(r.yaw, bearing)));
-        if (pref === 0) throttle = Math.max(.3, al);
+        if (pref === 0 || r.aiAnchor) throttle = Math.max(.3, al);
         else if (inR && Math.abs(S.wYaw) > .6) throttle = .7;
         else if (dist > pref + 1.5) throttle = al; else if (dist < pref - 3) throttle = -.7 * al;
+        if (r.slide > 0) { r.slide -= dt; wantYaw = r.slideYaw; throttle = Math.max(0, Math.cos(angDiff(r.yaw, wantYaw))); }   // feeling its way round a building
         wx = ax * throttle * sp; wz = az * throttle * sp;
       } else {
         const rx = dx / dist, rz = dz / dist, k = pref === 0 ? 1 : clamp((dist - pref) / 4, -1, 1), o = pref > 0 ? .55 * r.orbit : 0;
@@ -180,26 +185,46 @@ function robotStep(r, dt) {
     r.yaw += clamp(angDiff(r.yaw, wantYaw), -tn * dt, tn * dt);
   }
   wx += r.push.x; wz += r.push.z;
-  const fx = Math.sin(r.yaw), fz = Math.cos(r.yaw), grounded = S.mode === 'ground' || S.mode === 'static';
+  const fx = Math.sin(r.yaw), fz = Math.cos(r.yaw), grounded = S.mode === 'ground' || S.mode === 'static', y0 = r.pos.y, fl = floorAt(r.pos.x, r.pos.z, y0);
+  r.air = grounded && y0 > fl + .05;
   let vy = r.vel.y;
-  if (S.mode === 'fly') { const altT = P || !t || S.pref !== 0 ? r.alt : Math.max(.4, t.center.y + .2 - r.coreH); vy = lerp(vy, clamp((altT - r.pos.y) * 1.6, -7, 2 + 6 * (S.lift / S.mass - 1)) + r.push.y, damp(3, dt)); }
-  else if (S.mode === 'hover') { const altT = .7 + Math.sin(Battle.time * 2 + r.idx) * .12; vy = lerp(vy, clamp((altT - r.pos.y) * 4, -8, 4), damp(5, dt)); }
+  if (S.mode === 'fly') { const altT = Math.max(fl + 1.2, P || !t || S.pref !== 0 ? r.alt : Math.max(.4, t.center.y + .2 - r.coreH)); vy = lerp(vy, clamp((altT - r.pos.y) * 1.6, -7, 2 + 6 * (S.lift / S.mass - 1)) + r.push.y, damp(3, dt)); }
+  else if (S.mode === 'hover') { const altT = fl + .7 + Math.sin(Battle.time * 2 + r.idx) * .12; vy = lerp(vy, clamp((altT - r.pos.y) * 4, -8, 4), damp(5, dt)); }
   else vy -= 28 * dt;
-  if (!(grounded && r.pos.y > .05)) { const k = damp(S.mode === 'ground' ? S.accel * 1.6 : S.accel, dt); r.vel.x = lerp(r.vel.x, wx, k); r.vel.z = lerp(r.vel.z, wz, k); }
-  r.vel.y = vy; r.pos.addScaledVector(r.vel, dt);
-  if (r.pos.y <= 0) {
-    r.pos.y = 0;
-    if (r.vel.y < -9) { const dm = (-r.vel.y - 9) * 11; r.vel.y = 0; cam.shake = Math.max(cam.shake, .5); Sfx.play('thump'); for (let i = 0; i < 8; i++) PS.emit(r.pos.x + rnd(-2, 2), .3, r.pos.z + rnd(-2, 2), rnd(-3, 3), rnd(.5, 2), rnd(-3, 3), 1 + rnd(1), 1, 3.5, .32, .3, .27, .4, .3, 1.5);
-      for (const p of r.parts.filter(p => !p.dead).sort((a, b) => a.y - b.y).slice(0, 4)) hurt(r, p, dm, null, null); }
-    else if (r.vel.y < 0) r.vel.y = 0;
+  if (!r.air) { const k = damp(S.mode === 'ground' ? S.accel * 1.6 : S.accel, dt); r.vel.x = lerp(r.vel.x, wx, k); r.vel.z = lerp(r.vel.z, wz, k); }
+  else if (P && r.roped) { r.vel.x += fx * P.f * 10 * dt; r.vel.z += fz * P.f * 10 * dt; }   // pump the swing
+  if (r.fling) { if (!r.air) r.fling = null; else if (r.pos.y >= r.fling.y) { r.vel.x = r.fling.x; r.vel.z = r.fling.z; r.fling = null; } }
+  r.roped = false; r.vel.y = vy; r.pos.addScaledVector(r.vel, dt);
+  const f2 = floorAt(r.pos.x, r.pos.z, y0);
+  if (r.pos.y <= f2) {
+    r.pos.y = f2;
+    if (r.vel.y < -9) {
+      const dm = (-r.vel.y - 9) * 11, hard = -r.vel.y; r.vel.y = 0; cam.shake = Math.max(cam.shake, .5); Sfx.play('thump'); for (let i = 0; i < 8; i++) PS.emit(r.pos.x + rnd(-2, 2), f2 + .3, r.pos.z + rnd(-2, 2), rnd(-3, 3), rnd(.5, 2), rnd(-3, 3), 1 + rnd(1), 1, 3.5, .32, .3, .27, .4, .3, 1.5);
+      if (f2 > 0) for (const b of World.boxes) if (b.hp && !b.dead && b.y1 === f2 && r.pos.x > b.x0 && r.pos.x < b.x1 && r.pos.z > b.z0 && r.pos.z < b.z1) hurtBox(b, S.mass * hard * 2.5);
+      if (!S.climb) for (const p of r.parts.filter(p => !p.dead).sort((a, b) => a.y - b.y).slice(0, 4)) hurt(r, p, dm, null, null);   // legs soak up a fall
+    } else if (r.vel.y < 0) r.vel.y = 0;
+  }
+  if (World.boxes.length) {
+    const hit = worldCollide(r.pos, clamp(S.radius * .65, 1.1, 2.8), 2.6);
+    if (hit) {
+      const vn = -(r.vel.x * hit.nx + r.vel.z * hit.nz); if (vn > 0) { if (hit.b.hp && vn > 8) hurtBox(hit.b, S.mass * vn * 3); r.vel.x += hit.nx * vn; r.vel.z += hit.nz * vn; }
+      const into = -(fx * hit.nx + fz * hit.nz), tall = r.pos.y < hit.b.y1 - 1;
+      if (S.climb && tall && !r.air && r.wallCd <= 0 && (P ? P.f > .2 && into > .35 : t && t.pos.y > r.pos.y + 3)) r.wall = hit;
+      else if (!P && t && grounded) {
+        // pick a way round once and keep to it, so the machine circles the building instead of dithering
+        if (r.slideBox !== hit.b) { const dot = -hit.nz * (t.pos.x - r.pos.x) + hit.nx * (t.pos.z - r.pos.z); r.slideSign = (Math.abs(dot) < 1.5 ? r.orbit : dot) < 0 ? -1 : 1; r.slideBox = hit.b; }
+        r.slideAge = 0; r.slide = .7; r.slideYaw = Math.atan2(-hit.nz * r.slideSign + hit.nx * .25, hit.nx * r.slideSign + hit.nz * .25);
+      }
+    }
   }
   const rr = Math.hypot(r.pos.x, r.pos.z), lim = RA - 1 - Math.min(S.radius, 4); if (rr > lim) { r.pos.x *= lim / rr; r.pos.z *= lim / rr; }
   r.throttle = throttle; r.fspeed = r.vel.x * fx + r.vel.z * fz;
-  const air = !grounded, lat = r.vel.x * fz - r.vel.z * fx;
-  r.tilt.rotation.x = lerp(r.tilt.rotation.x, air ? clamp(r.fspeed * .028, -.3, .3) : 0, damp(4, dt));
-  r.tilt.rotation.z = lerp(r.tilt.rotation.z, air ? clamp(-lat * .028, -.3, .3) : 0, damp(4, dt));
+  const fly = !grounded, lat = r.vel.x * fz - r.vel.z * fx;
+  r.tilt.rotation.x = lerp(r.tilt.rotation.x, fly ? clamp(r.fspeed * .028, -.3, .3) : 0, damp(4, dt));
+  r.tilt.rotation.z = lerp(r.tilt.rotation.z, fly ? clamp(-lat * .028, -.3, .3) : 0, damp(4, dt));
 }
 function robotAnim(r, dt) {
+  limbAnim(r, dt);
   const air = r.stats.mode === 'fly' || r.pos.y > .4;
   for (const p of r.parts) {
     if (p.dead) continue; const u = p.node.userData;
@@ -232,9 +257,9 @@ function collisions() {
 }
 
 // ---------- weapons ----------
-const FREE_FIRE = { bullet: 1, shell: 1, beam: 1, flame: 1 };
+const LOS_KIND = { bullet: 1, shell: 1, beam: 1, flame: 1, arc: 1 }, FREE_FIRE = { bullet: 1, shell: 1, beam: 1, flame: 1 };
 function fireWeapons(r, dt) {
-  r.tilt.getWorldQuaternion(_rq); const trigger = r.pilot ? r.inp.fire : true;
+  r.tilt.getWorldQuaternion(_rq); const trigger = r.pilot ? r.inp.fire : true; let sawClear = false, sawBlocked = false;
   for (const p of r.parts) {
     if (p.dead) continue; const w = p.def.w; if (!w) continue; if (p.beam) p.beam.visible = false;
     const t = r.target && r.target.alive ? r.target : null, fw = _a.copy(DIRS[p.d]).applyQuaternion(_rq), u = p.node.userData;
@@ -250,12 +275,13 @@ function fireWeapons(r, dt) {
       if (w.speed && w.kind !== 'missile') { tp.addScaledVector(t.vel, dist / w.speed); dist = tp.distanceTo(p.wpos); }
       const dir = _d.subVectors(tp, p.wpos).divideScalar(dist || 1), inCone = fw.dot(dir) >= Math.cos(w.cone * PI / 180) - 1e-6, inRange = dist <= w.range && dist >= (w.minRange || 0);
       if (inCone && u.aim) { aimed = true; _q.copy(_rq).multiply(DIR_Q[p.d]).invert(); _e.copy(dir).applyQuaternion(_q); _q2.setFromUnitVectors(ZV, _e); u.aim.quaternion.slerp(_q2, damp(12, dt)); }
-      if (inCone && inRange) { onTarget = true; if (trigger) shoot(r, p, w, t, V().copy(p.wpos).addScaledVector(dir, p.def.muzzle || .8), dir.clone(), fw.clone(), dist, dt); }
+      if (inCone && inRange) { onTarget = true; const los = r.pilot || !World.boxes.length || !LOS_KIND[w.kind] ? null : worldRay(p.wpos, tp); if (los && !los.b.hp) sawBlocked = true; else sawClear = true; if (trigger && (!los || los.b.hp)) shoot(r, p, w, t, V().copy(p.wpos).addScaledVector(dir, p.def.muzzle || .8), dir.clone(), fw.clone(), dist, dt); }
     }
     // A pilot holding the trigger fires straight ahead even with nothing in the arc: that is how a rear-facing flame jet becomes a booster.
     if (!onTarget && r.pilot && r.inp.fire && FREE_FIRE[w.kind]) { const f = fw.clone(); shoot(r, p, w, null, V().copy(p.wpos).addScaledVector(f, p.def.muzzle || .8), f, f, w.range, dt); }
     if (!aimed && u.aim) u.aim.quaternion.slerp(QI, damp(3, dt));
   }
+  r.noLos = sawClear ? 0 : sawBlocked ? r.noLos + dt : Math.max(0, r.noLos - dt * .5);
 }
 function shoot(r, p, w, t, mz, dir, fw, dist, dt) {
   const reload = () => { p.cd = (1 / w.rof) * (.88 + Math.random() * .24); };
@@ -280,7 +306,8 @@ function shoot(r, p, w, t, mz, dir, fw, dist, dt) {
       break;
     }
     case 'beam': {
-      const end = V().copy(mz).addScaledVector(dir, w.range), h = segHit(r, mz, end);
+      const end = V().copy(mz).addScaledVector(dir, w.range); let h = segHit(r, mz, end); const wh = World.boxes.length ? worldRay(mz, end) : null;
+      if (wh && (!h || wh.t < h.t)) { end.copy(wh.point); hurtBox(wh.b, w.dps * dt); h = null; if (Math.random() < dt * 40) fxSparks(end, 2); }
       if (h) { end.copy(h.point); if (Math.random() < dt * 40) fxSparks(end, 2); }
       showBeam(p, mz, end, r); Sfx.play('laser', 130);
       if (h) { if (h.shield) shieldHit(h.robot, w.dps * dt, end); else hurt(h.robot, h.part, w.dps * dt, dir, r); }
@@ -358,6 +385,7 @@ function addProj(kind, owner, pos, vel, w) {
   Battle.proj.push(p); return p;
 }
 function blast(pt, rad, dmg, owner, direct, dir) {
+  for (const b of World.boxes) if (b.hp && !b.dead && Math.hypot(pt.x - clamp(pt.x, b.x0, b.x1), pt.y - clamp(pt.y, b.y0, b.y1), pt.z - clamp(pt.z, b.z0, b.z1)) < rad) hurtBox(b, dmg);
   fxExplosion(pt, rad * .42); Sfx.play(rad > 3 ? 'cannon' : 'thump', 50);
   for (const r of Battle.robots) {
     if (r === owner || !r.alive) continue; const sr = r.stats.radius + .6, dc = r.center.distanceTo(pt); if (dc > sr + rad) continue;
@@ -383,8 +411,9 @@ function projStep(dt) {
       PS.emit(p.pos.x, p.pos.y, p.pos.z, rnd(-.3, .3), rnd(0, .5), rnd(-.3, .3), .7 + rnd(.5), .35, 1.3, .75, .75, .76, .32);
     }
     _b.copy(p.pos).addScaledVector(p.vel, dt); _d.copy(p.vel).normalize();
-    const h = segHit(p.owner, p.pos, _b);
-    if (h) {
+    let h = segHit(p.owner, p.pos, _b); const wh = World.boxes.length ? worldRay(p.pos, _b) : null;
+    if (wh && (!h || wh.t < h.t)) { dead = true; h = null; if (w.splash) blast(wh.point, w.splash, w.dmg, p.owner, null, null); else { fxSparks(wh.point, 3); hurtBox(wh.b, w.dmg); } }
+    else if (h) {
       dead = true; const dir = _d.clone();
       if (h.shield) { shieldHit(h.robot, w.dmg, h.point); if (w.splash) fxExplosion(h.point, w.splash * .3, true); }
       else if (w.splash) blast(h.point, w.splash, w.dmg, p.owner, h.part, dir);
@@ -420,9 +449,10 @@ function simStep(dt) {
   Battle.time += dt; const R = Battle.robots, client = Net.role === 'client';
   for (const r of R) if (r.alive) robotStep(r, dt);
   for (const r of R) if (r.alive) robotWorld(r);
+  for (const r of R) if (r.alive) tentacles(r, dt);
   collisions();
   for (const r of R) if (r.alive) { fireWeapons(r, dt); if (r.alive) robotAnim(r, dt); }
-  projStep(dt); wellTick(dt);
+  projStep(dt); wellTick(dt); ventTick(dt);
   if (Net.role === 'host') netHostTick(dt);
   const alive = R.filter(r => r.alive);
   if (!client && !Battle.ended && (alive.length <= 1 || Battle.time >= Battle.limit)) {

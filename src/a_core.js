@@ -114,12 +114,13 @@ function merge(geos) {
 }
 
 // ---------- scene ----------
-let renderer, scene, camera, sun, plinth, flash, canvas, PA, PS;
+let renderer, scene, camera, sun, hemi, plinth, flash, canvas, PA, PS;
+const SKY = [];
 function skyMaterial() {
-  return new T.ShaderMaterial({
-    side: T.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: SUN_DIR } },
+  const m = new T.ShaderMaterial({
+    side: T.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: SUN_DIR }, dim: { value: 1 } },
     vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `varying vec3 d;uniform vec3 sun;
+    fragmentShader: `varying vec3 d;uniform vec3 sun;uniform float dim;
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
       float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*noise(p);p=p*2.03+7.;a*=.5;}return s;}
@@ -130,10 +131,11 @@ function skyMaterial() {
       if(h>0.){float cl=smoothstep(.46,.82,fbm(n.xz/(h+.14)*1.15+vec2(3.,1.)))*smoothstep(0.,.1,h);vec3 cc=mix(vec3(1.,.84,.68),vec3(.80,.83,.90),smoothstep(0.,.55,h))+vec3(1.,.55,.25)*pow(s,4.)*.5;c=mix(c,cc,cl*.72);}
       c=mix(vec3(.42,.38,.35),c,smoothstep(-.1,0.,h));
       c+=vec3(1.,.70,.40)*(pow(s,5.)*.4+pow(s,120.)*2.4);
-      gl_FragColor=vec4(c,1.);
+      gl_FragColor=vec4(c*dim,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }` });
+  SKY.push(m); return m;
 }
 function initScene() {
   canvas = $('#gl');
@@ -150,7 +152,7 @@ function initScene() {
 
   sun = new T.DirectionalLight(0xffd9ac, 3.6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.camera.near = 10; sun.shadow.camera.far = 220; sun.shadow.bias = -.0004; sun.shadow.normalBias = .05;
-  scene.add(sun, sun.target, new T.HemisphereLight(0xa8c2ec, 0x6a5847, .8));
+  hemi = new T.HemisphereLight(0xa8c2ec, 0x6a5847, .8); scene.add(sun, sun.target, hemi);
   flash = new T.PointLight(0xffb060, 0, 60, 2); scene.add(flash);
 
   const ground = new T.Mesh(new T.CircleGeometry(RA + 3, 96), new T.MeshStandardMaterial({ map: TEX.ground, roughness: .66, roughnessMap: TEX.blotch, metalness: 0 }));
@@ -276,6 +278,11 @@ const Sfx = {
       case 'zap': this.noise(.16, 6000, 1500, .5, 'highpass'); this.tone(.14, 1900, 240, .12, 'square'); break;
       case 'well': this.tone(1.6, 70, 34, .6); this.noise(1.4, 200, 1200, .14, 'bandpass'); break;
       case 'buy': this.tone(.12, 660, 660, .16, 'triangle'); this.tone(.3, 990, 1320, .14, 'triangle'); break;
+      case 'step': this.tone(.035, 1500 + Math.random() * 1400, 500, .08, 'square'); this.noise(.03, 5000, 2500, .07, 'highpass'); break;
+      case 'latch': this.tone(.08, 300, 900, .14, 'triangle'); this.noise(.05, 3000, 900, .2, 'bandpass'); break;
+      case 'strain': this.tone(.3, 170 + Math.random() * 30, 270, .06, 'sawtooth'); break;
+      case 'snap': this.noise(.25, 4000, 300, .6); this.tone(.2, 900, 80, .2, 'square'); break;
+      case 'crash': this.noise(1.6, 900, 50, 1); this.tone(.9, 70, 25, .7); break;
       case 'tick': this.tone(.06, 880, 880, .12); break;
       case 'go': this.tone(.5, 660, 1320, .2, 'triangle'); break;
     }

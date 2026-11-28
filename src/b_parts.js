@@ -11,6 +11,8 @@ const PARTS = {
   rotor:   { name: 'Rotor', cat: 'Mobility', cost: 70, mass: 1.4, hp: 55, orient: 'normal', thrust: 12, pull: true, desc: 'Pulls where it points. Aim it up to fly: each one lifts 12 t.' },
   jet:     { name: 'Thruster', cat: 'Mobility', cost: 55, mass: 1.2, hp: 42, orient: 'normal', thrust: 14, desc: 'Pushes away from its nozzle. Nozzle back for speed, nozzle down for lift.' },
   wing:    { name: 'Wing', cat: 'Mobility', cost: 18, mass: .5, hp: 28, orient: 'side', wing: 5, desc: 'Adds lift to a machine that already flies.' },
+  leg:     { name: 'Spider Leg', cat: 'Mobility', cost: 40, mass: 1.1, hp: 45, orient: 'side', drive: 9, vcap: 11, ground: 1.2, reach: 1.05, leg: 5, desc: 'Walks over anything. Four or more climb walls, and each leg carries 5 t up one. Lose legs and it slows, then falls.' },
+  tentacle: { name: 'Tentacle', cat: 'Mobility', cost: 90, mass: 2, hp: 55, orient: 'normal', tentacle: 14, desc: 'Grabs an enemy or anchors to a building, then reels. Whichever end is lighter or has less footing is the one that moves.' },
   gun:     { name: 'Autocannon', cat: 'Weapons', cost: 60, mass: 1.8, hp: 50, orient: 'forward', muzzle: 1, w: { kind: 'bullet', range: 34, cone: 50, rof: 5, dmg: 6, speed: 75, spread: .028 }, desc: 'Rapid fire at medium range. Tracks targets through a wide arc.' },
   cannon:  { name: 'Heavy Cannon', cat: 'Weapons', cost: 125, mass: 4.5, hp: 85, orient: 'forward', muzzle: 1.75, w: { kind: 'shell', range: 46, cone: 28, rof: .45, dmg: 62, splash: 2.4, speed: 58, spread: .012 }, desc: 'One heavy shell every two seconds. Long reach, splash damage.' },
   mortar:  { name: 'Lobber', cat: 'Weapons', cost: 85, mass: 2.6, hp: 60, orient: 'forward', muzzle: .7, w: { kind: 'bomb', range: 46, minRange: 9, cone: 180, rof: .42, dmg: 64, splash: 3.2 }, desc: 'Throws bombs over anything, in any direction. Cannot hit aircraft.' },
@@ -87,6 +89,8 @@ const MODELS = {
     const s = new T.Shape(); s.moveTo(-.45, -.5); s.lineTo(.45, -.5); s.lineTo(.24, 1.35); s.lineTo(-.24, 1.35); s.closePath();
     A('paint', prism(s, .09, .03).rotateX(PI / 2)); A('dark', tr(rbox(.5, .3, .4, .04), 0, 0, -.3)); A('trim', tr(rbox(.5, .1, .06, .02), 0, 0, 1.36));
   },
+  leg(A) { A('paint', tr(rbox(.6, .5, .6, .06), 0, 0, -.2)); A('dark', tr(zcyl(.16, .2, .3, 12), 0, 0, .12)); A('trim', tr(new T.SphereGeometry(.2, 14, 10), 0, 0, .3)); },
+  tentacle(A) { A('dark', tr(rbox(.8, .8, .4, .06), 0, 0, -.3)); A('trim', tr(new T.TorusGeometry(.27, .06, 8, 22), 0, 0, -.08)); A('paint', tr(zcyl(.22, .3, .3, 16), 0, 0, .05)); },
   gun(A, S, M) {
     A('dark', tr(rbox(.8, .36, .8, .05), 0, -.3, 0)); A('steel', tr(new T.CylinderGeometry(.3, .34, .14, 20), 0, -.08, 0));
     M('paint', tr(rbox(.5, .42, .64, .06), 0, .2, 0)); M('trim', tr(rbox(.2, .06, .3, .02), 0, .44, -.05));
@@ -155,6 +159,32 @@ const MODELS = {
   },
 };
 
+// ---------- limbs: jointed parts posed every frame (legs by two-bone IK, tentacles along a sagging curve) ----------
+const YV = V(0, 1, 0), _la = V(), _lb = V(), _lf = V(), LEG_PTS = [V(), V(), V()], TEN_PTS = Array.from({ length: 9 }, () => V());
+function addLimb(node, mats, radii) {
+  if (!GEO.seg) GEO.seg = new T.CylinderGeometry(.75, 1, 1, 8);
+  node.userData.limb = radii.map((r, i) => { const m = new T.Mesh(GEO.seg, mats[i % mats.length]); m.castShadow = true; m.userData.r = r; node.add(m); return m; });
+}
+function poseLimb(node, pts) {
+  const L = node.userData.limb;
+  for (let i = 0; i < L.length; i++) { const a = pts[i], m = L[i]; _la.subVectors(pts[i + 1], a); const len = _la.length() || .001; m.position.copy(a).addScaledVector(_la, .5); m.quaternion.setFromUnitVectors(YV, _la.divideScalar(len)); m.scale.set(m.userData.r, len, m.userData.r); }
+}
+function poseLeg(node, foot) {
+  const H = LEG_PTS[0].set(0, 0, .3), K = LEG_PTS[1], F = LEG_PTS[2].copy(foot), L1 = 1.5, L2 = 2.1;
+  _lb.subVectors(F, H); let d = _lb.length() || 1; const dc = clamp(d, .6, L1 + L2 - .05); _lb.divideScalar(d); if (d !== dc) F.copy(H).addScaledVector(_lb, dc); d = dc;
+  const a = (L1 * L1 - L2 * L2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+  K.copy(H).addScaledVector(_lb, a); _lf.set(0, 1, 0).addScaledVector(_lb, -_lb.y); if (_lf.lengthSq() < 1e-4) _lf.set(0, 0, 1); K.addScaledVector(_lf.normalize(), h);   // knee bends toward the body's up
+  poseLimb(node, LEG_PTS);
+}
+function poseTentacle(node, tip, slack, time) {
+  for (let i = 0; i < 9; i++) {
+    const u = i / 8, p = TEN_PTS[i];
+    if (tip) p.set(tip.x * u, tip.y * u - Math.sin(u * PI) * slack, .25 + (tip.z - .25) * u);
+    else p.set(Math.sin(u * 3 + time * 1.7) * .45 * u, Math.sin(u * 2.4 + time * 1.3) * .5 * u + u * .5, .25 + u * 2.3);
+  }
+  poseLimb(node, TEN_PTS);
+}
+
 const _pg = {};
 function partGeo(t) {
   if (_pg[t]) return _pg[t];
@@ -173,6 +203,8 @@ function makePartNode(t, livery, ghost) {
     if (t === 'rotor') { const d = new T.Mesh(GEO.blur, MAT.blur); d.position.z = .5; d.visible = false; node.add(d); node.userData.blur = d; }
     if (t === 'jet') { const f = new T.Mesh(GEO.flame, MAT.flame); f.position.z = .5; f.visible = false; node.add(f); node.userData.flame = f; }
   }
+  if (t === 'leg') { addLimb(node, ghost ? [ghost] : [m.dark, m.steel], [.13, .085]); poseLeg(node, _lf.set(0, -1.2, 1.7).clone()); }
+  if (t === 'tentacle') { addLimb(node, ghost ? [ghost] : [m.dark, m.trim], [.2, .18, .16, .14, .12, .1, .085, .07]); poseTentacle(node, null, 0, 0); }
   return node;
 }
 function renderThumbs() {
@@ -198,14 +230,14 @@ function computeStats(parts, doctrine) {
     const ext = (d.ground && DIRS[p.d].y === 0) ? d.ground : .5; if (p.y - ext < low) low = p.y - ext;
   }
   if (!n) return null;
-  let drive = 0, vsum = 0, fwd = 0, lift = 0, hov = 0, wing = 0, dps = 0, maxR = 0, minR = 1e9, melee = 0, ranged = 0, wx = 0, wz = 0, shield = 0, radius = 0, lifters = 0;
+  let legs = 0, carry = 0, tent = 0, drive = 0, vsum = 0, fwd = 0, lift = 0, hov = 0, wing = 0, dps = 0, maxR = 0, minR = 1e9, melee = 0, ranged = 0, wx = 0, wz = 0, shield = 0, radius = 0, lifters = 0;
   const cx = core ? core.x : 0, cy = core ? core.y : 0, cz = core ? core.z : 0;
   for (const p of parts) {
     if (p.dead) continue; const d = PARTS[p.t], v = DIRS[p.d];
     radius = Math.max(radius, Math.hypot(p.x - cx, p.y - cy, p.z - cz));
-    if (d.drive && v.y === 0 && p.y - d.ground <= low + .2) { const k = v.x ? 1 : .5; drive += d.drive * k; vsum += d.vcap * d.drive * k; }
+    if (d.drive && v.y === 0 && p.y - d.ground <= low + (d.reach || .2)) { const k = v.x ? 1 : .5; drive += d.drive * k; vsum += d.vcap * d.drive * k; if (d.leg) { legs++; carry += d.leg; } }
     if (d.thrust) { const s = d.pull ? 1 : -1; fwd += Math.max(0, v.z * s) * d.thrust; lift += Math.max(0, v.y * s) * d.thrust; lifters++; }
-    if (d.wing && v.y === 0) wing += d.wing; if (d.hover) hov += d.hover; if (d.shield) shield += d.shield;
+    if (d.wing && v.y === 0) wing += d.wing; if (d.hover) hov += d.hover; if (d.tentacle) tent++; if (d.shield) shield += d.shield;
     if (d.w) {
       const w = d.w, q = w.dps || w.dmg * w.rof; dps += q;
       if (w.kind === 'melee' || w.kind === 'ram') melee += q;
@@ -222,5 +254,5 @@ function computeStats(parts, doctrine) {
   const wYaw = Math.hypot(wx, wz) > ranged * .25 ? Math.atan2(wx, wz) : 0, doc = doctrine || 'auto';
   let pref;
   if (!ranged || doc === 'brawler') pref = 0; else if (doc === 'marksman') pref = maxR * .85; else if (doc === 'skirmisher') pref = minR * .6; else pref = melee > ranged ? 0 : minR * .65;
-  return { mass, hp, cost, low, n, drive, fwd, lift, hov, lifters, mode, speed, turn, accel, dps, maxRange: maxR, melee, ranged, wYaw, pref, shield, radius: radius + .75 };
+  return { mass, hp, cost, low, n, drive, fwd, lift, hov, lifters, mode, speed, turn, accel, dps, maxRange: maxR, melee, ranged, wYaw, pref, shield, legs, tent, climb: legs >= 4 && carry >= mass, radius: radius + .75 };
 }

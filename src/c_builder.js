@@ -11,6 +11,8 @@ function bp(fn) {
 }
 // Each blueprint is written in build order, essentials first, so trimming from the end always leaves a working machine.
 const BLUEPRINTS = {
+  Spider: { doc: 'skirmisher', f: (a, s) => { a('frame', 0, 1, 1); a('frame', 0, 1, -1); s('leg', 1, 1, 1, 0); s('leg', 1, 1, -1, 0); s('leg', 1, 1, 0, 0); a('gun', 0, 2, 1); a('gun', 0, 2, 0); a('frame', 0, 1, 2); s('leg', 1, 1, 2, 0); a('saw', 0, 1, 3); a('armor', 0, 2, -1); } },
+  Kraken: { doc: 'brawler', f: (a, s) => { a('frame', 0, 1, 1); a('frame', 0, 1, -1); s('tread', 1, 1, 0, 0); s('frame', 1, 2, 0); s('tentacle', 2, 2, 0, 0); a('saw', 0, 1, 2); a('gun', 0, 2, 0); a('armor', 0, 2, 1); a('saw', 0, 2, 2); a('tentacle', 0, 2, -1, 2); } },
   Rover: { doc: 'skirmisher', f: (a, s) => { a('frame', 0, 1, 1); a('frame', 0, 1, -1); s('wheel', 1, 1, 1, 0); s('wheel', 1, 1, -1, 0); a('gun', 0, 2, 1); a('armor', 0, 1, 2); s('frame', 1, 1, 0); s('gun', 1, 2, 0); a('spike', 0, 1, 3); a('shield', 0, 2, -1); a('missile', 0, 2, 0); } },
   Gunship: { doc: 'skirmisher', f: (a, s) => { s('frame', 1, 1, 0); s('rotor', 1, 2, 0, 2); a('frame', 0, 1, -1); a('rotor', 0, 2, -1, 2); a('gun', 0, 1, 1); a('missile', 0, 0, 0); s('wing', 2, 1, 0, 0); s('gun', 1, 0, 0); } },
   Bulwark: { doc: 'auto', f: (a, s) => { a('frame', 0, 1, 1); a('frame', 0, 1, -1); s('tread', 1, 1, 0, 0); a('cannon', 0, 2, 0); a('armor', 0, 1, 2); s('armor', 1, 2, 0); a('shield', 0, 2, -1); s('gun', 1, 3, 0); s('armor', 1, 1, 2); } },
@@ -155,7 +157,7 @@ function refreshSheet() {
   $('#sCost').textContent = `${S.cost} / ${fmtBudget(Builder.budget)}`; $('#sBar').style.width = clamp(S.cost / Builder.budget * 100, 0, 100) + '%';
   $('#sMass').textContent = S.mass.toFixed(1) + ' t'; $('#sHp').textContent = Math.round(S.hp);
   const tracked = D.parts.some(p => p.t === 'tread');
-  $('#sMode').textContent = S.mode === 'fly' ? 'Airborne' : S.mode === 'hover' ? 'Hovering' : S.mode === 'ground' ? (tracked ? 'Tracked' : 'Wheeled') : S.speed > 0 ? 'Jet sled' : 'Immobile';
+  $('#sMode').textContent = S.mode === 'fly' ? 'Airborne' : S.mode === 'hover' ? 'Hovering' : S.mode === 'ground' ? (S.climb ? 'Climber' : S.legs ? 'Walker' : tracked ? 'Tracked' : 'Wheeled') : S.speed > 0 ? 'Jet sled' : 'Immobile';
   $('#sSpeed').textContent = S.speed.toFixed(1) + ' m/s'; $('#sDps').textContent = Math.round(S.dps) + ' /s';
   $('#sRange').textContent = S.maxRange ? S.maxRange + ' m' : S.melee ? 'Contact' : 'None';
   let warn = 'Battle ready.', fine = true;
@@ -163,6 +165,8 @@ function refreshSheet() {
   else if (S.hov > 0 && S.mode !== 'hover' && S.mode !== 'fly') { warn = `Pads carry ${S.hov} t. The machine weighs ${S.mass.toFixed(1)} t.`; fine = false; }
   else if (S.mode === 'static' && !S.speed) { warn = 'It cannot move. Add wheels, tracks, pads or rotors.'; fine = false; }
   else if (!S.dps) { warn = 'Unarmed. Add a weapon.'; fine = false; }
+  else if (S.legs && !S.climb) warn = S.legs < 4 ? 'Battle ready. Four or more legs would let it climb.' : `Battle ready, but too heavy to climb: legs carry ${S.legs * 5} t.`;
+  else if (S.climb) warn = 'Battle ready. It can climb walls.';
   const w = $('#sWarn'); w.textContent = warn; w.classList.toggle('fine', fine);
   for (const b of $$('.part')) { const t = b.dataset.t, lk = !Save.owns(t); b.classList.toggle('poor', PARTS[t].cost > left); b.classList.toggle('locked', lk); $('.pc', b).textContent = lk ? 'Unlock ' + UNLOCK[t] : PARTS[t].cost; }
 }

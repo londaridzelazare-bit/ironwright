@@ -1,10 +1,11 @@
 // Match flow, menu, piloting input and the frame loop.
 const INF = 1e9, fmtBudget = b => b >= 1e8 ? '∞' : (+b).toLocaleString('en-US');
-const Game = { state: 'menu', mode: 'local', n: 2, buildTime: 180, budget: 1000, pilot: !matchMedia('(pointer: coarse)').matches, players: [], turn: -1,
+const Game = { state: 'menu', mode: 'local', arena: 'foundry', n: 2, buildTime: 180, budget: 1000, pilot: !matchMedia('(pointer: coarse)').matches, players: [], turn: -1,
   slots: [{ name: 'Player One', human: true }, { name: 'Player Two', human: false }, { name: 'Player Three', human: false }] };
 const Show = { group: new T.Group(), spin: [] };
 
 function setState(s) {
+  if (s !== 'battle' && s !== 'results' && World.kind !== 'ground') buildArena('ground');   // the bench always stands in the open
   Game.state = s; for (const el of $$('.screen')) el.hidden = el.id !== s;
   viewShift = s === 'menu' ? .17 : 0; resize(); Music.mode = s === 'battle' || s === 'results' ? 'combat' : 'garage'; refreshCredits();
 }
@@ -42,6 +43,7 @@ function initMenu() {
   seg($('#segTime'), [1, 2, 3, 4, 5].map(m => [m * 60, m + ' min']), () => Game.buildTime, v => { Game.buildTime = +v; });
   seg($('#segBudget'), [[500, '500'], [1000, '1,000'], [1800, '1,800'], [3000, '3,000'], [INF, '∞']], () => Game.budget, v => { Game.budget = +v; });
   seg($('#segPilot'), [['1', 'You drive'], ['0', 'Autopilot']], () => Game.pilot ? 1 : 0, v => { Game.pilot = v === '1'; });
+  seg($('#segArena'), ARENAS, () => Game.arena, v => { Game.arena = v; });
   renderSlots();
   $('#btnStart').onclick = () => { Sfx.init(); Sfx.play('go'); netClose(); let first = true; Game.players = Game.slots.slice(0, Game.n).map((s, i) => { const p = { name: s.name.trim() || 'Player ' + (i + 1), human: s.human, design: null, saved: s.human && first }; if (s.human) first = false; return p; }); Game.turn = -1; nextTurn(); };
   $('#btnGarage').onclick = () => { Sfx.init(); netClose(); Show.group.visible = false; setState('build'); builderOpen({ name: 'Garage', human: true, design: null, saved: true, free: true }, 0); };
@@ -80,7 +82,7 @@ function startBattleWith(entries) {
   Show.group.visible = false; plinth.visible = false; if (Builder.on) builderClose(); setState('battle'); battleStart(entries);
   const mine = Battle.robots.filter(r => r.local && r.pilot), online = Game.mode === 'online';
   Battle.chase = mine.length === 1 ? mine[0] : null;
-  $('#btHint').textContent = !mine.length ? '' : mine.length === 1 ? 'W A S D drive · Space fire · Q E altitude · drag to look' : 'Player one: W A S D + Space · Player two: arrows + Enter' + (mine.length > 2 ? ' · Player three: I J K L + H' : '');
+  $('#btHint').textContent = !mine.length ? '' : mine.length === 1 ? 'W A S D drive, forward into a wall to climb · Space fire · F grab · G anchor · R C reel · Q E altitude' : 'Player one: W A S D + Space · Player two: arrows + Enter' + (mine.length > 2 ? ' · Player three: I J K L + H' : '');
   cam.gph = Battle.chase ? 1.22 : 1.16; cam.zoom = 1; cam.gth = .4; Battle.speed = 1; $('#btnSpeed').textContent = 'Speed 1×'; $('#btnSpeed').hidden = online;
 }
 function showResults() {
@@ -100,13 +102,13 @@ function showResults() {
 
 // ---------- input ----------
 const KEYS = [
-  { f: 'KeyW', b: 'KeyS', l: 'KeyA', r: 'KeyD', fire: 'Space', up: 'KeyE', dn: 'KeyQ' },
-  { f: 'ArrowUp', b: 'ArrowDown', l: 'ArrowLeft', r: 'ArrowRight', fire: 'Enter', up: 'Period', dn: 'Comma' },
+  { f: 'KeyW', b: 'KeyS', l: 'KeyA', r: 'KeyD', fire: 'Space', up: 'KeyE', dn: 'KeyQ', grab: 'KeyF', anchor: 'KeyG', rin: 'KeyR', rout: 'KeyC' },
+  { f: 'ArrowUp', b: 'ArrowDown', l: 'ArrowLeft', r: 'ArrowRight', fire: 'Enter', up: 'Period', dn: 'Comma', grab: 'Slash', anchor: 'Quote', rin: 'Semicolon', rout: 'KeyP' },
   { f: 'KeyI', b: 'KeyK', l: 'KeyJ', r: 'KeyL', fire: 'KeyH', up: 'KeyO', dn: 'KeyU' }];
 const keyDown = {};
 function readKeys(r, solo) {
   const d = n => (solo ? KEYS.slice(0, 2) : [KEYS[r.keys] || KEYS[0]]).some(k => keyDown[k[n]]) ? 1 : 0, i = r.inp;
-  i.f = d('f') - d('b'); i.t = d('l') - d('r'); i.fire = !!d('fire'); i.u = d('up') - d('dn');
+  i.f = d('f') - d('b'); i.t = d('l') - d('r'); i.fire = !!d('fire'); i.u = d('up') - d('dn'); i.rl = d('rout') - d('rin');
 }
 function initInput() {
   const ptr = new Map(); let drag = 0, downT = 0, downBtn = 0, pinch = 0;
@@ -123,7 +125,9 @@ function initInput() {
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', e => ptr.delete(e.pointerId));
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('wheel', e => { e.preventDefault(); cam.zoom = clamp(cam.zoom * Math.exp(e.deltaY * .0011), .35, 2.4); }, { passive: false });
-  addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; keyDown[e.code] = true; if (Game.state === 'battle' && (e.code === 'Space' || e.code === 'Enter' || e.code.startsWith('Arrow'))) e.preventDefault(); });
+  addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; keyDown[e.code] = true;
+    if (!e.repeat && Battle.on) for (const r of Battle.robots) if (r.alive && r.local && r.pilot) { const ks = Battle.chase ? KEYS.slice(0, 2) : [KEYS[r.keys] || KEYS[0]]; if (ks.some(k => k.grab === e.code)) r.inp.g = !r.inp.g; if (ks.some(k => k.anchor === e.code)) r.inp.a = !r.inp.a; }
+    if (Game.state === 'battle' && (e.code === 'Space' || e.code === 'Enter' || e.code.startsWith('Arrow'))) e.preventDefault(); });
   addEventListener('keyup', e => { keyDown[e.code] = false; });
   addEventListener('blur', () => { for (const k in keyDown) keyDown[k] = false; });
 }
