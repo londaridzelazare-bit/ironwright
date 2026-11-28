@@ -157,6 +157,32 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--brass);outline-
 button:disabled{opacity:.45;cursor:default}
 .cta:disabled{background:rgba(255,255,255,.1);color:var(--muted)}
 
+.credits{display:none}
+.btnrow.big .cta{font-size:17px;padding:15px 30px}
+.btnrow.big button{font-size:15px;padding:13px 20px;font-weight:600}
+.fold{padding:0}
+.fold>summary{cursor:pointer;list-style:none;padding:13px 16px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:700;display:flex;justify-content:space-between}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary::after{content:"+";font:400 16px/1 var(--mono);color:var(--brass)}
+.fold[open]>summary::after{content:"\2212"}
+.fold>.setup{padding:0 16px 16px}
+#hangar{display:flex;align-items:center;justify-content:center}
+#hangar::before{content:"";position:fixed;inset:0;background:rgba(9,12,16,.45);pointer-events:none}
+.hangar{position:relative;width:min(1000px,100%);max-height:100%;overflow:auto;padding:22px;display:flex;flex-direction:column;gap:16px}
+.hg-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.hg-head h2{font:400 clamp(30px,5vw,46px)/1 var(--display);font-style:italic;text-wrap:balance}
+#hgGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.rcard{display:flex;flex-direction:column;gap:6px;padding:10px;background:rgba(0,0,0,.26);border:1px solid var(--line);border-radius:12px;min-width:0;text-align:left}
+.rcard img{width:100%;aspect-ratio:4/3;object-fit:contain;border-radius:8px;background:linear-gradient(180deg,rgba(120,170,235,.35),rgba(120,170,235,.08))}
+.rcard b{font:400 21px/1.05 var(--display);font-style:italic;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rcard small{font:400 11px var(--mono);color:var(--muted)}
+.rcard .ract{display:flex;gap:6px;margin-top:4px}
+.rcard .ract button{flex:1;padding:7px 8px;font-size:12.5px;font-weight:600}
+.rcard .ract .use{background:var(--brass);color:var(--brass-ink);border-color:transparent}
+.rcard .ract .warn{background:var(--danger);color:#fff;border-color:transparent}
+.rcard.new{align-items:center;justify-content:center;min-height:210px;border-style:dashed;cursor:pointer;text-align:center}
+.rcard.new .plus{font:400 54px/1 var(--display);color:var(--brass)}
+.rcard.new b{white-space:normal}
 @media (max-width:860px){
   .topbar .credits{display:none}
   #menu::before{background:linear-gradient(180deg,rgba(10,13,18,.5),rgba(10,13,18,.88))}
@@ -195,33 +221,46 @@ button:disabled{opacity:.45;cursor:default}
     <div class="menu-col">
       <p class="eyebrow">Machine-duelling atelier</p>
       <h1>Ironwright</h1>
-      <p class="lede">Build a war machine against the clock. Wheels, tracks, rotors, cannon, saws: any shape your budget allows. Then stand back while the machines settle it.</p>
-      <div class="setup glass">
-        <div class="row"><label>Contenders</label><div class="seg" id="segPlayers"></div></div>
-        <div id="slots"></div>
-        <div class="row"><label>Build time</label><div class="seg" id="segTime"></div></div>
-        <div class="row"><label>Budget</label><div class="seg" id="segBudget"></div></div>
-        <div class="row"><label>Control</label><div class="seg" id="segPilot"></div></div>
-        <div class="row"><label>Arena</label><div class="seg" id="segArena"></div></div>
-      </div>
-      <div class="btnrow"><button class="cta" id="btnStart">Open the workshop</button><button id="btnGarage">Garage and shop</button><button class="btnAudio">Audio</button><span class="chip credits"></span></div>
-      <p class="menu-foot">Players build in turn on this screen, out of sight of each other. Drag to look around. Every part is unlocked. Build __BUILD__.</p>
-      <div class="setup glass" id="online">
-        <div class="row"><label for="netName">Play online</label><input id="netName" maxlength="16" placeholder="Your name" autocomplete="off"></div>
-        <div class="row"><button id="btnHost">Host a room</button><span class="joinbox"><input id="netCode" maxlength="5" placeholder="CODE" aria-label="Room code" autocomplete="off"><button id="btnJoin">Join</button></span></div>
-        <p class="menu-foot" id="netMsg">Host a room, then send friends this page&rsquo;s link and the code. Everyone builds at once on their own screen.</p>
-      </div>
+      <p class="lede">Build a war machine against the clock. Wheels, tracks, rotors, cannon, saws: any shape your budget allows. Then take it into the ring.</p>
+      <div class="btnrow big"><button class="cta" id="btnStart">Start game</button><button id="btnGarage">Garage</button><button class="btnAudio">Audio</button></div>
+      <details class="fold glass" id="opts">
+        <summary>Match settings</summary>
+        <div class="setup">
+          <div class="row"><label>Contenders</label><div class="seg" id="segPlayers"></div></div>
+          <div id="slots"></div>
+          <div class="row"><label>Build clock</label><div class="seg" id="segTime"></div></div>
+          <div class="row"><label>Budget</label><div class="seg" id="segBudget"></div></div>
+          <div class="row"><label>Control</label><div class="seg" id="segPilot"></div></div>
+          <div class="row"><label>Ground</label><div class="seg" id="segArena"></div></div>
+        </div>
+      </details>
+      <details class="fold glass" id="online">
+        <summary>Play online</summary>
+        <div class="setup">
+          <div class="row"><label for="netName">Your name</label><input id="netName" maxlength="16" placeholder="Your name" autocomplete="off"></div>
+          <div class="row"><button id="btnHost">Host a room</button><span class="joinbox"><input id="netCode" maxlength="5" placeholder="CODE" aria-label="Room code" autocomplete="off"><button id="btnJoin">Join</button></span></div>
+          <p class="menu-foot" id="netMsg">Host a room, then send friends the invite link. Everyone picks or builds a machine on their own screen.</p>
+        </div>
+      </details>
+      <p class="menu-foot">Every part is unlocked. Build __BUILD__.</p>
     </div>
   </section>
 
-  <section id="lobby" class="screen" hidden>
+  <section id="hangar" class="screen" hidden>
+    <div class="hangar glass">
+      <div class="hg-head"><div><p class="eyebrow" id="hgEyebrow">Garage</p><h2 id="hgTitle">Your machines</h2></div><button id="hgBack">Back</button></div>
+      <div id="hgGrid"></div>
+    </div>
+  </section>
+
+  <section id="lobby"  <section id="lobby" class="screen" hidden>
     <div class="card glass">
       <p class="eyebrow">Room code</p>
       <h2 id="lobbyCode">-----</h2>
       <div id="lobbyPlayers"></div>
       <p class="menu-foot" id="lobbyRules"></p>
       <div class="row" id="lobbyAiRow"><span class="lbl">Add an AI contender</span><div class="seg" id="segAi"></div></div>
-      <div class="btnrow"><button class="cta" id="btnLobbyStart">Start building</button><button id="btnCopy">Copy invite link</button><button id="btnLobbyLeave">Leave</button></div>
+      <div class="btnrow"><button class="cta" id="btnLobbyStart">Start</button><button id="btnCopy">Copy invite link</button><button id="btnLobbyLeave">Leave</button></div>
       <p class="menu-foot" id="lobbyMsg"></p>
     </div>
   </section>
@@ -304,7 +343,7 @@ button:disabled{opacity:.45;cursor:default}
       <p class="menu-foot" id="resWait" hidden>The host decides what happens next.</p>
       <div class="btnrow">
         <button class="cta" id="btnRematch">Rematch</button>
-        <button id="btnRebuild">Back to the workshop</button>
+        <button id="btnRebuild">Change machines</button>
         <button id="btnMenu">New match</button>
       </div>
     </div>

@@ -2,12 +2,12 @@
 const UNLOCK = { wing: 250, flamer: 300, mortar: 400, hover: 450, rotor: 500, cannon: 550, shield: 600, missile: 650, arc: 700, laser: 750, well: 900 };
 const AUDIO_DEFAULT = { master: .8, music: .5, sfx: .8, ui: .7, mute: false };
 const Save = {
-  data: { credits: 0, owned: [], audio: Object.assign({}, AUDIO_DEFAULT), design: null, name: '' },
+  data: { credits: 0, owned: [], audio: Object.assign({}, AUDIO_DEFAULT), design: null, name: '', robots: [], seeded: false },
   load() {
     try {
       const d = JSON.parse(localStorage.getItem('ironwright.v1') || 'null'); if (!d || typeof d !== 'object') return;
       this.data.credits = Math.max(0, Math.floor(+d.credits || 0)); this.data.owned = (Array.isArray(d.owned) ? d.owned : []).filter(t => has(UNLOCK, t));
-      this.data.audio = Object.assign({}, AUDIO_DEFAULT, d.audio || {}); this.data.design = d.design || null; this.data.name = String(d.name || '').slice(0, 16);
+      this.data.audio = Object.assign({}, AUDIO_DEFAULT, d.audio || {}); this.data.design = d.design || null; this.data.name = String(d.name || '').slice(0, 16); this.data.robots = Array.isArray(d.robots) ? d.robots : []; this.data.seeded = !!d.seeded;
     } catch (e) {}
   },
   store() { try { localStorage.setItem('ironwright.v1', JSON.stringify(this.data)); } catch (e) {} },

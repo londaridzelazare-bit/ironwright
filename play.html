@@ -159,6 +159,32 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--brass);outline-
 button:disabled{opacity:.45;cursor:default}
 .cta:disabled{background:rgba(255,255,255,.1);color:var(--muted)}
 
+.credits{display:none}
+.btnrow.big .cta{font-size:17px;padding:15px 30px}
+.btnrow.big button{font-size:15px;padding:13px 20px;font-weight:600}
+.fold{padding:0}
+.fold>summary{cursor:pointer;list-style:none;padding:13px 16px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:700;display:flex;justify-content:space-between}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary::after{content:"+";font:400 16px/1 var(--mono);color:var(--brass)}
+.fold[open]>summary::after{content:"\2212"}
+.fold>.setup{padding:0 16px 16px}
+#hangar{display:flex;align-items:center;justify-content:center}
+#hangar::before{content:"";position:fixed;inset:0;background:rgba(9,12,16,.45);pointer-events:none}
+.hangar{position:relative;width:min(1000px,100%);max-height:100%;overflow:auto;padding:22px;display:flex;flex-direction:column;gap:16px}
+.hg-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.hg-head h2{font:400 clamp(30px,5vw,46px)/1 var(--display);font-style:italic;text-wrap:balance}
+#hgGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.rcard{display:flex;flex-direction:column;gap:6px;padding:10px;background:rgba(0,0,0,.26);border:1px solid var(--line);border-radius:12px;min-width:0;text-align:left}
+.rcard img{width:100%;aspect-ratio:4/3;object-fit:contain;border-radius:8px;background:linear-gradient(180deg,rgba(120,170,235,.35),rgba(120,170,235,.08))}
+.rcard b{font:400 21px/1.05 var(--display);font-style:italic;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rcard small{font:400 11px var(--mono);color:var(--muted)}
+.rcard .ract{display:flex;gap:6px;margin-top:4px}
+.rcard .ract button{flex:1;padding:7px 8px;font-size:12.5px;font-weight:600}
+.rcard .ract .use{background:var(--brass);color:var(--brass-ink);border-color:transparent}
+.rcard .ract .warn{background:var(--danger);color:#fff;border-color:transparent}
+.rcard.new{align-items:center;justify-content:center;min-height:210px;border-style:dashed;cursor:pointer;text-align:center}
+.rcard.new .plus{font:400 54px/1 var(--display);color:var(--brass)}
+.rcard.new b{white-space:normal}
 @media (max-width:860px){
   .topbar .credits{display:none}
   #menu::before{background:linear-gradient(180deg,rgba(10,13,18,.5),rgba(10,13,18,.88))}
@@ -197,33 +223,46 @@ button:disabled{opacity:.45;cursor:default}
     <div class="menu-col">
       <p class="eyebrow">Machine-duelling atelier</p>
       <h1>Ironwright</h1>
-      <p class="lede">Build a war machine against the clock. Wheels, tracks, rotors, cannon, saws: any shape your budget allows. Then stand back while the machines settle it.</p>
-      <div class="setup glass">
-        <div class="row"><label>Contenders</label><div class="seg" id="segPlayers"></div></div>
-        <div id="slots"></div>
-        <div class="row"><label>Build time</label><div class="seg" id="segTime"></div></div>
-        <div class="row"><label>Budget</label><div class="seg" id="segBudget"></div></div>
-        <div class="row"><label>Control</label><div class="seg" id="segPilot"></div></div>
-        <div class="row"><label>Arena</label><div class="seg" id="segArena"></div></div>
-      </div>
-      <div class="btnrow"><button class="cta" id="btnStart">Open the workshop</button><button id="btnGarage">Garage and shop</button><button class="btnAudio">Audio</button><span class="chip credits"></span></div>
-      <p class="menu-foot">Players build in turn on this screen, out of sight of each other. Drag to look around. Every part is unlocked. Build 2026-11-28 14:57 UTC.</p>
-      <div class="setup glass" id="online">
-        <div class="row"><label for="netName">Play online</label><input id="netName" maxlength="16" placeholder="Your name" autocomplete="off"></div>
-        <div class="row"><button id="btnHost">Host a room</button><span class="joinbox"><input id="netCode" maxlength="5" placeholder="CODE" aria-label="Room code" autocomplete="off"><button id="btnJoin">Join</button></span></div>
-        <p class="menu-foot" id="netMsg">Host a room, then send friends this page&rsquo;s link and the code. Everyone builds at once on their own screen.</p>
-      </div>
+      <p class="lede">Build a war machine against the clock. Wheels, tracks, rotors, cannon, saws: any shape your budget allows. Then take it into the ring.</p>
+      <div class="btnrow big"><button class="cta" id="btnStart">Start game</button><button id="btnGarage">Garage</button><button class="btnAudio">Audio</button></div>
+      <details class="fold glass" id="opts">
+        <summary>Match settings</summary>
+        <div class="setup">
+          <div class="row"><label>Contenders</label><div class="seg" id="segPlayers"></div></div>
+          <div id="slots"></div>
+          <div class="row"><label>Build clock</label><div class="seg" id="segTime"></div></div>
+          <div class="row"><label>Budget</label><div class="seg" id="segBudget"></div></div>
+          <div class="row"><label>Control</label><div class="seg" id="segPilot"></div></div>
+          <div class="row"><label>Ground</label><div class="seg" id="segArena"></div></div>
+        </div>
+      </details>
+      <details class="fold glass" id="online">
+        <summary>Play online</summary>
+        <div class="setup">
+          <div class="row"><label for="netName">Your name</label><input id="netName" maxlength="16" placeholder="Your name" autocomplete="off"></div>
+          <div class="row"><button id="btnHost">Host a room</button><span class="joinbox"><input id="netCode" maxlength="5" placeholder="CODE" aria-label="Room code" autocomplete="off"><button id="btnJoin">Join</button></span></div>
+          <p class="menu-foot" id="netMsg">Host a room, then send friends the invite link. Everyone picks or builds a machine on their own screen.</p>
+        </div>
+      </details>
+      <p class="menu-foot">Every part is unlocked. Build 2026-11-28 15:03 UTC.</p>
     </div>
   </section>
 
-  <section id="lobby" class="screen" hidden>
+  <section id="hangar" class="screen" hidden>
+    <div class="hangar glass">
+      <div class="hg-head"><div><p class="eyebrow" id="hgEyebrow">Garage</p><h2 id="hgTitle">Your machines</h2></div><button id="hgBack">Back</button></div>
+      <div id="hgGrid"></div>
+    </div>
+  </section>
+
+  <section id="lobby"  <section id="lobby" class="screen" hidden>
     <div class="card glass">
       <p class="eyebrow">Room code</p>
       <h2 id="lobbyCode">-----</h2>
       <div id="lobbyPlayers"></div>
       <p class="menu-foot" id="lobbyRules"></p>
       <div class="row" id="lobbyAiRow"><span class="lbl">Add an AI contender</span><div class="seg" id="segAi"></div></div>
-      <div class="btnrow"><button class="cta" id="btnLobbyStart">Start building</button><button id="btnCopy">Copy invite link</button><button id="btnLobbyLeave">Leave</button></div>
+      <div class="btnrow"><button class="cta" id="btnLobbyStart">Start</button><button id="btnCopy">Copy invite link</button><button id="btnLobbyLeave">Leave</button></div>
       <p class="menu-foot" id="lobbyMsg"></p>
     </div>
   </section>
@@ -306,7 +345,7 @@ button:disabled{opacity:.45;cursor:default}
       <p class="menu-foot" id="resWait" hidden>The host decides what happens next.</p>
       <div class="btnrow">
         <button class="cta" id="btnRematch">Rematch</button>
-        <button id="btnRebuild">Back to the workshop</button>
+        <button id="btnRebuild">Change machines</button>
         <button id="btnMenu">New match</button>
       </div>
     </div>
@@ -439,34 +478,31 @@ function skyMaterial() {
   const m = new T.ShaderMaterial({
     side: T.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: SUN_DIR }, dim: { value: 1 }, time: { value: 0 }, hor: { value: V(1, .76, .52) }, mid: { value: V(.5, .63, .8) }, zen: { value: V(.13, .24, .46) }, low: { value: V(.42, .38, .35) } },
     vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `varying vec3 d;uniform vec3 sun,low;uniform float dim,time;
+    fragmentShader: `varying vec3 d;uniform vec3 sun;uniform float dim,time;
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
       float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*noise(p);p=p*2.03+7.;a*=.5;}return s;}
-      void main(){vec3 n=normalize(d);float h=max(n.y,0.),mu=max(dot(n,sun),0.),vis=1.;
-      // atmosphere: deep blue overhead, paler toward the horizon, warm where the low sun lights the haze
-      vec3 c=mix(vec3(.50,.66,.90),vec3(.07,.20,.52),pow(h,.5));
-      c=mix(c,vec3(1.,.56,.26),pow(1.-h,7.)*(.08+.62*mu*mu));
-      c+=vec3(1.,.58,.24)*(pow(mu,10.)*.22+pow(mu,60.)*.5);
-      if(n.y>.004){
-        // one cloud deck seen from below, plus thin high streaks
-        vec2 uv=n.xz/(n.y+.085)*.85+time*vec2(.006,.0025);
-        float f=fbm(uv*1.25),g=fbm(uv*3.3+5.),den=f+g*.28;
-        float cov=smoothstep(.56,.82,den)*(1.-pow(mu,10.)*.94);   // the clouds part around the sun
-        vec2 sd=normalize(sun.xz+vec2(1e-4))*.16;
-        float toward=fbm((uv+sd)*1.25)+fbm((uv+sd)*3.3+5.)*.28;
-        float lit=clamp((den-toward)*3.2+.58,0.,1.);                       // thinner toward the sun means this side catches the light
-        vec3 cc=mix(vec3(.50,.55,.66),vec3(1.,.94,.84),lit);                // blue-grey shadow side, warm white lit side
-        cc=mix(cc,vec3(1.,.64,.36),pow(1.-h,3.)*(.25+.45*mu));                       // clouds near the horizon take the sun's colour
-        cc+=vec3(1.,.60,.28)*pow(mu,6.)*.5*(1.-cov*.6);                    // silver lining around the sun
-        float wisp=smoothstep(.55,.92,fbm(uv*vec2(.55,2.4)+11.))*.22;
-        float fade=smoothstep(.0,.06,n.y);
-        c=mix(c,vec3(1.,.95,.90),wisp*fade*(1.-cov));
-        c=mix(c,cc,cov*fade*.94);
-        vis=1.-cov*fade*.9;                                                 // clouds dim the disc behind them
-      }
-      c+=(vec3(1.,.78,.48)*(smoothstep(.9989,.9996,mu)*30.+pow(mu,420.)*2.2)+vec3(1.,.55,.22)*pow(mu,110.)*.75)*vis;                 // the sun itself
-      c=mix(mix(low,vec3(.70,.72,.80),.65),c,smoothstep(-.05,.0,n.y));
+      void main(){vec3 n=normalize(d);float ay=abs(n.y),up=step(0.,n.y),mu=max(dot(n,sun),0.),vis=1.;
+      // open sky in every direction: deep blue straight up and straight down, bright clear blue toward the horizon
+      vec3 c=mix(vec3(.30,.58,.98),vec3(.03,.19,.66),pow(ay,.6));
+      c=mix(c,vec3(1.,.72,.44),pow(1.-ay,9.)*.55*mu*mu);                      // a little warmth in the haze, only near the sun
+      c+=vec3(1.,.62,.28)*(pow(mu,14.)*.10+pow(mu,70.)*.40);
+      // a cloud deck above and another below, so the arena hangs between them
+      vec2 uv=n.xz/(ay+.085)*.85+time*vec2(.006,.0025)+(1.-up)*vec2(31.,17.);
+      float den=fbm(uv*1.25)+fbm(uv*3.3+5.)*.28;
+      float cov=smoothstep(.58,.84,den)*(1.-pow(mu,10.)*.94*up);               // the clouds part around the sun
+      vec2 sd=normalize(sun.xz+vec2(1e-4))*.16;
+      float toward=fbm((uv+sd)*1.25)+fbm((uv+sd)*3.3+5.)*.28;
+      float lit=clamp((den-toward)*3.2+.6,0.,1.);
+      lit=mix(max(lit,.72),lit,up);                                           // from above we see the sunlit tops of the lower deck
+      vec3 cc=mix(vec3(.58,.66,.82),vec3(1.,.97,.92),lit);                     // soft blue shadow side, bright white lit side
+      cc+=vec3(1.,.62,.30)*pow(mu,6.)*.45*(1.-cov*.6);
+      float wisp=smoothstep(.6,.95,fbm(uv*vec2(.55,2.4)+11.))*.14;
+      float fade=smoothstep(.0,.07,ay);
+      c=mix(c,vec3(1.,.98,.96),wisp*fade*(1.-cov));
+      c=mix(c,cc,cov*fade*.95);
+      vis=1.-cov*fade*.9;
+      c+=(vec3(1.,.80,.50)*(smoothstep(.9989,.9996,mu)*30.+pow(mu,420.)*2.2)+vec3(1.,.58,.24)*pow(mu,110.)*.7)*vis*up;
       gl_FragColor=vec4(c*dim,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -478,8 +514,8 @@ function initScene() {
   renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
-  renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
-  scene = new T.Scene(); scene.fog = new T.Fog(new T.Color().setRGB(.70, .72, .80), 80, 380);
+  renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = .98;
+  scene = new T.Scene(); scene.fog = new T.Fog(new T.Color().setRGB(.32, .58, .96), 140, 800);
   camera = new T.PerspectiveCamera(46, 1, .3, 1500);
   initTextures(); initMaterials();
   scene.add(new T.Mesh(new T.SphereGeometry(900, 32, 16), skyMaterial()));
@@ -1102,14 +1138,14 @@ function initBuilderUI() {
   });
 }
 function builderOpen(player, idx) {
-  Builder.on = true; Builder.player = player; if (!player.design) player.design = startDesign(idx, player.saved); Builder.design = player.design; Builder.free = !!player.free; $('#btnReady').textContent = Builder.free ? 'Save and close' : 'Ready';
+  Builder.on = true; Builder.player = player; if (!player.design) player.design = startDesign(idx, player.saved); Builder.design = player.design; Builder.free = !!player.free || !Game.buildTime; $('#btnReady').textContent = player.free ? 'Save to garage' : 'Ready';
   Builder.undo = []; Builder.budget = Game.budget; Builder.time = Game.buildTime; Builder.lastEv = null;
   scene.add(Builder.group, Builder.gg); plinth.visible = true;
   $('#bWho').textContent = player.name; syncSheetControls(); rebuildPreview(); selectType(Builder.type); builderClock();
   cam.gtgt.set(0, 2.8, 0); cam.gdist = 17.5 * Math.max(1, .95 / camera.aspect); cam.zoom = 1; cam.gth = .75; cam.gph = 1.24;
 }
 function builderClose() { Builder.on = false; scene.remove(Builder.group, Builder.gg); }
-function builderClock() { if (Builder.free) { const c = $('#bClock'); c.textContent = 'Garage'; c.classList.remove('low'); return 99; } const s = Math.max(0, Math.ceil(Builder.time)), c = $('#bClock'); c.textContent = (s / 60 | 0) + ':' + String(s % 60).padStart(2, '0'); c.classList.toggle('low', s <= 10); return s; }
+function builderClock() { if (Builder.free) { const c = $('#bClock'); c.textContent = Builder.player.free ? 'Garage' : 'No clock'; c.classList.remove('low'); return 99; } const s = Math.max(0, Math.ceil(Builder.time)), c = $('#bClock'); c.textContent = (s / 60 | 0) + ':' + String(s % 60).padStart(2, '0'); c.classList.toggle('low', s <= 10); return s; }
 function builderTick(dt) {
   if (!Builder.on || Builder.free) return; const before = Math.ceil(Builder.time); Builder.time -= dt;
   if (Math.ceil(Builder.time) !== before) { const s = builderClock(); if (s <= 10 && s > 0) Sfx.play('tick'); }
@@ -1121,7 +1157,7 @@ function builderTick(dt) {
 // is kept but dormant: no current arena places any boxes.
 const World = { kind: 'ground', boxes: [], vents: [], group: null };
 // Arenas are empty stages: the same flat ring every time, dressed as a different place.
-const ARENAS = [['random', 'Shuffle'], ['ground', 'Proving Ground'], ['meadow', 'Wild Meadow'], ['stone', 'Stone Ring'], ['sky', 'Sky Deck']];
+const ARENAS = [['random', 'Shuffle'], ['ground', 'Concrete'], ['meadow', 'Grass'], ['stone', 'Stone'], ['sky', 'Marble']];
 const THEMES = {
   ground: { low: [.60, .56, .52], outer: 0x8a8378, rough: .66, ground: [0xa8c0e6, 0x6e5f50] },
   meadow: { low: [.42, .50, .32], outer: 0x55783a, rough: .95, ground: [0xb4d0f0, 0x4f6a33] },
@@ -1129,7 +1165,7 @@ const THEMES = {
   sky: { low: [.95, .93, .90], outer: null, rough: .45, ground: [0xc8dcf6, 0xd8cfc4] },
 };
 // Every arena shares the same sky and the same warm, low sun; only the ground underfoot changes.
-const LIGHT = { fog: [.70, .72, .80], far: 380, sun: [0xffc98c, 4.2], hemi: .85 };
+const LIGHT = { fog: [.32, .58, .96], far: 800, sun: [0xffc98c, 4.2], hemi: .85 };
 const setArena = a => { Game.arena = ARENAS.some(x => x[0] === a) ? a : 'ground'; };
 const rollArena = () => Game.arena === 'random' ? pick(Object.keys(THEMES)) : Game.arena;
 function arenaTex(kind) {
@@ -1163,12 +1199,11 @@ function buildArena(kind) {
   scene.fog.color.setRGB(LIGHT.fog[0], LIGHT.fog[1], LIGHT.fog[2]); scene.fog.far = LIGHT.far;
   sun.color.set(LIGHT.sun[0]); sun.intensity = LIGHT.sun[1]; hemi.color.set(t.ground[0]); hemi.groundColor.set(t.ground[1]); hemi.intensity = LIGHT.hemi;
   const gm = Stage.ground.material; gm.map = arenaTex(kind); gm.roughness = t.rough; gm.needsUpdate = true;
-  Stage.outer.visible = t.outer !== null; if (t.outer !== null) Stage.outer.material.color.set(t.outer);
+  Stage.outer.visible = false;   // nothing beyond the ring but sky
   for (const m of Stage.edge) m.visible = false;   // no wall, no pylons: ground, sky and players only
   const old = Stage.env; Stage.env = Stage.pm.fromScene(Stage.es, .03); scene.environment = Stage.env.texture; if (old) old.dispose();   // reflections follow the new sky
-  if (kind === 'sky') {   // the deck floats: a rim under the disc and a floor of cloud far below
-    const rim = new T.Mesh(new T.CylinderGeometry(RA + 3, RA - 5, 7, 72, 1, true), new T.MeshStandardMaterial({ color: 0xc9ced6, roughness: .6, metalness: .1 })); rim.position.y = -3.52; World.group.add(rim);
-    const sea = new T.Mesh(new T.CircleGeometry(1400, 48), new T.MeshBasicMaterial({ color: 0xffffff })); sea.rotation.x = -PI / 2; sea.position.y = -70; World.group.add(sea);
+  {   // every arena is a disc hanging in open sky, with cloud above and below
+    const rim = new T.Mesh(new T.CylinderGeometry(RA + 3, RA - 5, 7, 72, 1, true), new T.MeshStandardMaterial({ color: 0x9aa0aa, roughness: .7, metalness: .15, side: T.DoubleSide })); rim.position.y = -3.52; World.group.add(rim);
   }
 }
 function floorAt(x, z, y) { let f = 0; for (const b of World.boxes) if (!b.dead && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.y1 <= y + .7 && b.y1 > f) f = b.y1; return f; }
@@ -1389,8 +1424,8 @@ function clientHandle(m) {
   const roster = l => (Array.isArray(l) ? l : []).slice(0, 3).map(p => ({ id: String(p && p.id), name: cleanName(p && p.name) }));
   switch (m.t) {
     case 'full': netClose(); netMsg('That room is full or already playing.'); break;
-    case 'lobby': Net.players = roster(m.players); Net.phase = 'lobby'; Game.buildTime = clamp(+m.time || 180, 30, 600); Game.budget = Math.max(100, +m.budget || 1000); Net.addAI = !!m.ai; setArena(m.arena); showLobby(); break;
-    case 'build': Net.players = roster(m.players); Net.phase = 'build'; Game.buildTime = clamp(+m.time || 180, 30, 600); Game.budget = Math.max(100, +m.budget || 1000); enterOnlineBuild(); break;
+    case 'lobby': Net.players = roster(m.players); Net.phase = 'lobby'; Game.buildTime = +m.time ? clamp(+m.time, 30, 600) : 0; Game.budget = Math.max(100, +m.budget || 1000); Net.addAI = !!m.ai; setArena(m.arena); showLobby(); break;
+    case 'build': Net.players = roster(m.players); Net.phase = 'build'; Game.buildTime = +m.time ? clamp(+m.time, 30, 600) : 0; Game.budget = Math.max(100, +m.budget || 1000); enterOnlineBuild(); break;
     case 'ready': if (Game.state === 'pass') $('#passText').textContent = waitText(+m.n || 0, +m.of || 0); break;
     case 'fight': if (Array.isArray(m.entries)) { Net.phase = 'fight'; Game.arenaNow = typeof m.arena === 'string' && has(THEMES, m.arena) ? m.arena : 'ground'; onlineFight(m.entries.slice(0, 3).map(e => ({ design: sanitizeDesign(e && e.design, 1e9), owner: cleanName(e && e.owner), pid: String(e && e.pid), human: !!(e && e.human) })), !!m.pilot); } break;
     case 'cp': applyCheckpoint(m); break;
@@ -1404,21 +1439,21 @@ function showLobby() {
   const ul = $('#lobbyPlayers'); ul.textContent = '';
   Net.players.forEach((p, i) => { const li = document.createElement('div'); li.className = 'slot'; const dot = document.createElement('i'); dot.className = 'dot'; dot.style.background = '#' + new T.Color(PAINTS[i][1]).getHexString(); const b = document.createElement('span'); b.textContent = p.name + (p.id === Net.myId ? ' (you)' : '') + (i === 0 ? ' · host' : ''); li.append(dot, b); ul.append(li); });
   const mins = Game.buildTime / 60, n = Net.players.length + (Net.addAI && Net.players.length < 3 ? 1 : 0);
-  $('#lobbyRules').textContent = `${mins} minute${mins > 1 ? 's' : ''} to build · ${fmtBudget(Game.budget)} credits of parts \u00b7 ${ARENAS.find(a => a[0] === Game.arena)[1]}` + (Net.addAI ? ' · one AI contender joins' : '');
+  $('#lobbyRules').textContent = `${mins ? mins + ' minute' + (mins > 1 ? 's' : '') + ' to build' : 'No build clock'} · ${fmtBudget(Game.budget)} credits of parts \u00b7 ${ARENAS.find(a => a[0] === Game.arena)[1]}` + (Net.addAI ? ' · one AI contender joins' : '');
   $('#lobbyAiRow').hidden = !host; $('#btnLobbyStart').hidden = !host; $('#btnLobbyStart').disabled = n < 2;
   for (const b of $$('#segAi button')) b.classList.toggle('on', (b.dataset.v === '1') === Net.addAI);
   netMsg(host ? (n < 2 ? 'Waiting for someone to join. Send them this page’s link and the code.' : 'Everyone here? Start when ready.') : 'Connected. Waiting for the host to start.');
 }
 function hostStartBuild() {
   if (Net.role !== 'host') return; Net.phase = 'build'; Net.designs = {}; Net.players = Net.players.filter(p => !p.gone);
-  Net.deadline = performance.now() + (Game.buildTime + 8) * 1000;
+  Net.deadline = Game.buildTime ? performance.now() + (Game.buildTime + 45) * 1000 : Infinity;
   netSendAll({ t: 'build', players: Net.players, time: Game.buildTime, budget: Game.budget }); enterOnlineBuild();
 }
 function enterOnlineBuild() {
-  const idx = Math.max(0, Net.players.findIndex(p => p.id === Net.myId)); battleClear(); if (Builder.on) builderClose();
-  const me = { name: Net.players[idx] ? Net.players[idx].name : 'Player', human: true, saved: true, design: Net.myDesign ? sanitizeDesign(Net.myDesign, Game.budget) : null };
-  if (me.design) me.design.parts = stripLocked(me.design.parts);
-  Show.group.visible = false; plinth.visible = true; setState('build'); builderOpen(me, idx);
+  const idx = Math.max(0, Net.players.findIndex(p => p.id === Net.myId)), name = Net.players[idx] ? Net.players[idx].name : 'Player'; battleClear(); if (Builder.on) builderClose();
+  openHangar({ mode: 'pick', eyebrow: 'Room ' + Net.code, title: 'Choose your machine', backLabel: 'Leave the room', onBack: () => { netClose(); toMenu(); },
+    onPick: d => netDesignDone(d),
+    onNew: () => { setState('build'); Show.group.visible = false; builderOpen({ name, human: true, design: null, then: d => netDesignDone(d) }, idx); } });
 }
 const waitText = (n, of) => n >= of ? 'Everyone is ready. Rolling out…' : `${n} of ${of} machines are ready. The fight starts when the rest lock in or the clock runs out.`;
 function netDesignDone(d) {
@@ -1492,6 +1527,7 @@ function netClientTick(dt) {
 function netFrame() {
   if (Net.role === 'host' && Net.phase === 'build' && performance.now() > Net.deadline) {
     if (Builder.on) { builderDone(); return; }
+    if (Game.state === 'hangar') { netDesignDone(JSON.parse(JSON.stringify(Save.data.robots[0] || aiDesign(Game.budget)))); return; }
     for (const p of Net.players) if (!Net.designs[p.id]) { const d = aiDesign(Game.budget); d.name = p.name.slice(0, 12) + '’s spare'; Net.designs[p.id] = d; }
     hostFight();
   }
@@ -1506,6 +1542,7 @@ function initNetUI() {
   $('#segAi').innerHTML = '<button data-v="0">Off</button><button data-v="1">On</button>';
   for (const b of $$('#segAi button')) b.onclick = () => { Net.addAI = b.dataset.v === '1'; netLobbyCast(); };
   $('#btnLobbyStart').onclick = () => { Sfx.play('go'); hostStartBuild(); };
+  $('#btnBegin').hidden = true;
   $('#btnLobbyLeave').onclick = () => { netClose(); toMenu(); netMsg('You left the room.'); };
   $('#btnCopy').onclick = () => {
     const link = location.origin + location.pathname.replace(/[^/]*$/, '') + '#' + Net.code, done = () => { $('#btnCopy').textContent = 'Copied'; setTimeout(() => { $('#btnCopy').textContent = 'Copy invite link'; }, 1500); };
@@ -1518,12 +1555,12 @@ function initNetUI() {
 const UNLOCK = { wing: 250, flamer: 300, mortar: 400, hover: 450, rotor: 500, cannon: 550, shield: 600, missile: 650, arc: 700, laser: 750, well: 900 };
 const AUDIO_DEFAULT = { master: .8, music: .5, sfx: .8, ui: .7, mute: false };
 const Save = {
-  data: { credits: 0, owned: [], audio: Object.assign({}, AUDIO_DEFAULT), design: null, name: '' },
+  data: { credits: 0, owned: [], audio: Object.assign({}, AUDIO_DEFAULT), design: null, name: '', robots: [], seeded: false },
   load() {
     try {
       const d = JSON.parse(localStorage.getItem('ironwright.v1') || 'null'); if (!d || typeof d !== 'object') return;
       this.data.credits = Math.max(0, Math.floor(+d.credits || 0)); this.data.owned = (Array.isArray(d.owned) ? d.owned : []).filter(t => has(UNLOCK, t));
-      this.data.audio = Object.assign({}, AUDIO_DEFAULT, d.audio || {}); this.data.design = d.design || null; this.data.name = String(d.name || '').slice(0, 16);
+      this.data.audio = Object.assign({}, AUDIO_DEFAULT, d.audio || {}); this.data.design = d.design || null; this.data.name = String(d.name || '').slice(0, 16); this.data.robots = Array.isArray(d.robots) ? d.robots : []; this.data.seeded = !!d.seeded;
     } catch (e) {}
   },
   store() { try { localStorage.setItem('ironwright.v1', JSON.stringify(this.data)); } catch (e) {} },
@@ -1881,6 +1918,58 @@ function poolTick(dt) {
   }
 }
 const CHARGED = { emp: empFire, rail: railFire, blink: blinkFire };
+
+// ---- d7_hangar.js ----
+// The garage: every machine you have saved, shown as cards. The same screen is used to pick one for a match.
+const Hangar = { mode: 'garage', eyebrow: '', title: '', backLabel: 'Back', onPick: null, onNew: null, onBack: null }, _thumbs = new Map();
+const STARTERS = [['Rover', 0], ['Spider', 3], ['Kraken', 8], ['Gunship', 1], ['Bulwark', 7]];
+function seedRobots() {
+  const D = Save.data; D.robots = (Array.isArray(D.robots) ? D.robots : []).slice(0, 40).map(d => sanitizeDesign(d, 1e9));
+  if (D.seeded) return;
+  if (D.design) D.robots.push(sanitizeDesign(D.design, 1e9));
+  for (const [n, c] of STARTERS) D.robots.push({ name: n, paint: PAINTS[c][1], trim: 'brass', doctrine: BLUEPRINTS[n].doc, parts: bp(BLUEPRINTS[n].f) });
+  D.seeded = true; Save.store();
+}
+// Every machine you finish is kept. With an index it replaces that machine, otherwise it is added at the front.
+function saveRobot(d, i) { const c = sanitizeDesign(d, 1e9), L = Save.data.robots; if (Number.isInteger(i) && L[i]) L[i] = c; else L.unshift(c); if (L.length > 40) L.length = 40; Save.store(); }
+function mobilityName(S, parts) { return S.mode === 'fly' ? 'Flyer' : S.mode === 'hover' ? 'Hover' : S.mode === 'ground' ? (S.legs ? 'Walker' : parts.some(p => p.t === 'tread') ? 'Tracked' : 'Wheeled') : 'Static'; }
+function designThumb(d) {
+  const key = d.paint + d.trim + JSON.stringify(d.parts); if (_thumbs.has(key)) return _thumbs.get(key);
+  const sc = new T.Scene(), l = new T.DirectionalLight(0xffe2c0, 3.4), g = new T.Group(); sc.environment = scene.environment; l.position.set(-3, 4, 4); sc.add(l, new T.HemisphereLight(0xbfd8ff, 0x8090a8, .9), g);
+  for (const p of d.parts) { const n = makePartNode(p.t, d); n.position.set(p.x, p.y, p.z); n.quaternion.copy(DIR_Q[p.d]); g.add(n); }
+  const bb = new T.Box3().setFromObject(g), c = bb.getCenter(V()), r = bb.getSize(V()).length() / 2, cam2 = new T.PerspectiveCamera(30, 4 / 3, .1, 300), W = 320, H = 240, cv = document.createElement('canvas');
+  cam2.position.set(c.x + r * 1.7, c.y + r * 1.1, c.z + r * 2.4); cam2.lookAt(c); cv.width = W; cv.height = H;
+  renderer.setPixelRatio(1); renderer.setSize(W, H, false); renderer.setClearColor(0, 0); renderer.render(sc, cam2); cv.getContext('2d').drawImage(renderer.domElement, 0, 0);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); resize();
+  const url = cv.toDataURL(); _thumbs.set(key, url); if (_thumbs.size > 80) _thumbs.delete(_thumbs.keys().next().value); return url;
+}
+function openHangar(o) {
+  Object.assign(Hangar, { backLabel: 'Back' }, o); setState('hangar'); plinth.visible = true; Show.group.visible = true;
+  cam.gtgt.set(0, 2.6, 0); cam.gdist = 20; cam.zoom = 1; cam.gph = 1.36; renderHangar();
+}
+function renderHangar() {
+  const grid = $('#hgGrid'), pickMode = Hangar.mode === 'pick', mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  $('#hgEyebrow').textContent = Hangar.eyebrow; $('#hgTitle').textContent = Hangar.title; $('#hgBack').textContent = Hangar.backLabel; $('#hgBack').onclick = () => { Sfx.play('tick'); Hangar.onBack(); };
+  grid.textContent = '';
+  const add = mk('button', 'rcard new'); add.append(mk('span', 'plus', '+'), mk('b', '', 'Build a new machine'), mk('small', '', pickMode ? 'Opens the workshop, then you fight with it' : 'Opens the workshop'));
+  add.onclick = () => { Sfx.play('go'); Hangar.onNew(); }; grid.append(add);
+  Save.data.robots.forEach((d, i) => {
+    const S = computeStats(d.parts, d.doctrine), over = pickMode && S.cost > Game.budget, card = mk('div', 'rcard'), img = new Image(), row = mk('div', 'ract');
+    img.src = designThumb(d); img.alt = '';
+    const use = mk('button', pickMode ? 'use' : '', over ? 'Over budget' : pickMode ? 'Fight' : 'Edit'), del = mk('button', '', 'Remove');
+    use.disabled = over; use.onclick = () => { Sfx.play('go'); Hangar.onPick(JSON.parse(JSON.stringify(d)), i); };
+    del.onclick = () => {   // two clicks to remove, so a slip does not cost you a machine
+      if (del.classList.contains('warn')) { Save.data.robots.splice(i, 1); Save.store(); Sfx.play('remove'); renderHangar(); return; }
+      del.classList.add('warn'); del.textContent = 'Really remove?'; setTimeout(() => { del.classList.remove('warn'); del.textContent = 'Remove'; }, 2600);
+    };
+    row.append(use, del); card.append(img, mk('b', '', d.name), mk('small', '', `${d.parts.length} parts · ${S.mass.toFixed(0)} t · ${mobilityName(S, d.parts)} · ${Math.round(S.dps)} dmg/s`), row); grid.append(card);
+  });
+}
+function openGarage() {
+  openHangar({ mode: 'garage', eyebrow: 'Garage', title: 'Your machines', backLabel: 'Back to menu', onBack: toMenu,
+    onPick: (d, i) => { setState('build'); Show.group.visible = false; builderOpen({ name: 'Garage', human: true, design: d, free: true, editIndex: i, then: openGarage }, 0); },
+    onNew: () => { setState('build'); Show.group.visible = false; builderOpen({ name: 'Garage', human: true, design: null, free: true, then: openGarage }, 0); } });
+}
 
 // ---- d_battle.js ----
 // Battle: autonomous machines, per-part damage, projectiles, debris and effects.
@@ -2408,7 +2497,7 @@ function battleTick(dt) {
 // ---- e_main.js ----
 // Match flow, menu, piloting input and the frame loop.
 const INF = 1e9, fmtBudget = b => b >= 1e8 ? '∞' : (+b).toLocaleString('en-US');
-const Game = { state: 'menu', mode: 'local', arena: 'ground', arenaNow: 'ground', sandbox: true, n: 2, buildTime: 180, budget: 1e9, pilot: !matchMedia('(pointer: coarse)').matches, players: [], turn: -1,
+const Game = { state: 'menu', mode: 'local', arena: 'ground', arenaNow: 'ground', sandbox: true, n: 2, buildTime: 0, budget: 1e9, pilot: !matchMedia('(pointer: coarse)').matches, players: [], turn: -1,
   slots: [{ name: 'Player One', human: true }, { name: 'Player Two', human: false }, { name: 'Player Three', human: false }] };
 const Show = { group: new T.Group(), spin: [] };
 
@@ -2448,14 +2537,13 @@ function renderSlots() {
 }
 function initMenu() {
   seg($('#segPlayers'), [['2', 'Two'], ['3', 'Three']], () => Game.n, v => { Game.n = +v; renderSlots(); });
-  seg($('#segTime'), [1, 2, 3, 4, 5].map(m => [m * 60, m + ' min']), () => Game.buildTime, v => { Game.buildTime = +v; });
+  seg($('#segTime'), [[0, 'Off']].concat([1, 2, 3, 4, 5].map(m => [m * 60, m + ' min'])), () => Game.buildTime, v => { Game.buildTime = +v; });
   seg($('#segBudget'), [[500, '500'], [1000, '1,000'], [1800, '1,800'], [3000, '3,000'], [INF, '∞']], () => Game.budget, v => { Game.budget = +v; });
   seg($('#segPilot'), [['1', 'You drive'], ['0', 'Autopilot']], () => Game.pilot ? 1 : 0, v => { Game.pilot = v === '1'; });
   seg($('#segArena'), ARENAS, () => Game.arena, v => { Game.arena = v; });
   renderSlots();
-  $('#btnStart').onclick = () => { Sfx.init(); Sfx.play('go'); netClose(); let first = true; Game.players = Game.slots.slice(0, Game.n).map((s, i) => { const p = { name: s.name.trim() || 'Player ' + (i + 1), human: s.human, design: null, saved: s.human && first }; if (s.human) first = false; return p; }); Game.turn = -1; nextTurn(); };
-  $('#btnGarage').onclick = () => { Sfx.init(); netClose(); Show.group.visible = false; setState('build'); builderOpen({ name: 'Garage', human: true, design: null, saved: true, free: true }, 0); };
-  $('#btnBegin').onclick = () => { Sfx.play('go'); setState('build'); builderOpen(Game.players[Game.turn], Game.turn); };
+  $('#btnStart').onclick = () => { Sfx.init(); Sfx.play('go'); netClose(); Game.players = Game.slots.slice(0, Game.n).map((s, i) => ({ name: s.name.trim() || 'Player ' + (i + 1), human: s.human, design: null })); Game.turn = -1; nextTurn(); };
+  $('#btnGarage').onclick = () => { Sfx.init(); Sfx.play('tick'); netClose(); openGarage(); };
   $('#btnReady').onclick = () => builderDone();
   $('#btnRematch').onclick = () => { if (Game.mode === 'online') hostFight(true); else startBattle(); };
   $('#btnRebuild').onclick = () => { if (Game.mode === 'online') hostStartBuild(); else { battleClear(); Game.turn = -1; nextTurn(); } };
@@ -2463,6 +2551,7 @@ function initMenu() {
   $('#btnMenu').onclick = leave; $('#btnQuit').onclick = leave;
   $('#btnSpeed').onclick = () => { Battle.speed = Battle.speed === 1 ? 2 : Battle.speed === 2 ? 4 : 1; $('#btnSpeed').textContent = 'Speed ' + Battle.speed + '×'; };
 }
+// Start game: each human contender picks a saved machine or builds a new one; AI contenders get a fresh design.
 function nextTurn() {
   Game.turn++; while (Game.turn < Game.n && !Game.players[Game.turn].human) Game.turn++;
   if (Game.turn >= Game.n) {
@@ -2471,17 +2560,15 @@ function nextTurn() {
     const seen = {}; for (const p of Game.players) { const k = p.design.name; seen[k] = (seen[k] || 0) + 1; if (seen[k] > 1) p.design.name = k + ' ' + 'I'.repeat(seen[k]); }
     startBattle(); return;
   }
-  const p = Game.players[Game.turn], humans = Game.players.filter(q => q.human), mins = Game.buildTime / 60;
-  Show.group.visible = false; plinth.visible = true; battleClear(); setState('pass'); $('#btnBegin').hidden = false;
-  cam.gtgt.set(0, 3, 0); cam.gdist = 24; cam.zoom = 1; cam.gph = 1.15;
-  $('#passEyebrow').textContent = `Builder ${humans.indexOf(p) + 1} of ${humans.length}`;
-  $('#passTitle').textContent = `${p.name}, the bench is yours`;
-  $('#passText').textContent = `You have ${mins} minute${mins > 1 ? 's' : ''} and ${Game.budget >= 1e8 ? 'an unlimited budget' : fmtBudget(Game.budget) + ' credits of parts'}.` + (humans.length > 1 ? ' Everyone else looks away now.' : '') + (p.design ? ' Your last machine is waiting on the bench.' : '');
+  const p = Game.players[Game.turn], humans = Game.players.filter(q => q.human), many = humans.length > 1, turn = Game.turn; battleClear();
+  openHangar({ mode: 'pick', eyebrow: many ? 'Contender ' + (humans.indexOf(p) + 1) + ' of ' + humans.length : 'Start game', title: many ? p.name + ', choose your machine' : 'Choose your machine', backLabel: 'Back to menu', onBack: toMenu,
+    onPick: d => { p.design = d; nextTurn(); },
+    onNew: () => { setState('build'); Show.group.visible = false; builderOpen({ name: p.name, human: true, design: null, then: d => { p.design = d; nextTurn(); } }, turn); } });
 }
 function builderDone() {
-  if (!Builder.on) return; const p = Builder.player, d = Builder.design, free = Builder.free; builderClose();
-  if (p.saved) { Save.data.design = JSON.parse(JSON.stringify(d)); Save.store(); }
-  if (free) toMenu(); else if (Game.mode === 'online') netDesignDone(d); else nextTurn();
+  if (!Builder.on) return; const p = Builder.player, d = Builder.design; builderClose();
+  saveRobot(d, p.editIndex);   // whatever you build is kept in the garage
+  p.then(JSON.parse(JSON.stringify(d)));
 }
 function startBattle() {
   Game.arenaNow = rollArena();
@@ -2503,7 +2590,6 @@ function showResults() {
     const hp = Math.round(clamp(r.parts.reduce((s, p) => s + (p.dead ? 0 : Math.max(0, p.hp)), 0) / r.hp0, 0, 1) * 100);
     return `<tr><td><i class="dot" style="background:${r.hex}"></i>${esc(r.name)}</td><td>${esc(r.owner)}</td><td>${Math.round(r.dealt)}</td><td>${r.lost} / ${r.n0}</td><td>${r.alive ? hp + '%' : 'Wreck'}</td></tr>`;
   }).join('');
-  $('#payout').innerHTML = payout();
   $('#btnRematch').hidden = $('#btnRebuild').hidden = online && !host; $('#resWait').hidden = !(online && !host);
   $('#btnMenu').textContent = online ? 'Leave the room' : 'New match';
   setState('results');
@@ -2561,7 +2647,7 @@ function frame(now) {
   renderer.render(scene, camera);
 }
 function boot() {
-  Save.load(); initScene(); buildArena('ground'); initBuilderUI(); initMenu(); initNetUI(); initAudioUI(); initInput(); toMenu();
+  Save.load(); seedRobots(); initScene(); buildArena('ground'); initBuilderUI(); initMenu(); initNetUI(); initAudioUI(); initInput(); toMenu();
   cam.tgt.copy(cam.gtgt); cam.dist = cam.gdist; cam.th = cam.gth; cam.ph = cam.gph;
   requestAnimationFrame(frame);
 }

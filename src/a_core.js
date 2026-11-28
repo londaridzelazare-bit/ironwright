@@ -120,34 +120,31 @@ function skyMaterial() {
   const m = new T.ShaderMaterial({
     side: T.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: SUN_DIR }, dim: { value: 1 }, time: { value: 0 }, hor: { value: V(1, .76, .52) }, mid: { value: V(.5, .63, .8) }, zen: { value: V(.13, .24, .46) }, low: { value: V(.42, .38, .35) } },
     vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `varying vec3 d;uniform vec3 sun,low;uniform float dim,time;
+    fragmentShader: `varying vec3 d;uniform vec3 sun;uniform float dim,time;
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
       float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*noise(p);p=p*2.03+7.;a*=.5;}return s;}
-      void main(){vec3 n=normalize(d);float h=max(n.y,0.),mu=max(dot(n,sun),0.),vis=1.;
-      // atmosphere: deep blue overhead, paler toward the horizon, warm where the low sun lights the haze
-      vec3 c=mix(vec3(.50,.66,.90),vec3(.07,.20,.52),pow(h,.5));
-      c=mix(c,vec3(1.,.56,.26),pow(1.-h,7.)*(.08+.62*mu*mu));
-      c+=vec3(1.,.58,.24)*(pow(mu,10.)*.22+pow(mu,60.)*.5);
-      if(n.y>.004){
-        // one cloud deck seen from below, plus thin high streaks
-        vec2 uv=n.xz/(n.y+.085)*.85+time*vec2(.006,.0025);
-        float f=fbm(uv*1.25),g=fbm(uv*3.3+5.),den=f+g*.28;
-        float cov=smoothstep(.56,.82,den)*(1.-pow(mu,10.)*.94);   // the clouds part around the sun
-        vec2 sd=normalize(sun.xz+vec2(1e-4))*.16;
-        float toward=fbm((uv+sd)*1.25)+fbm((uv+sd)*3.3+5.)*.28;
-        float lit=clamp((den-toward)*3.2+.58,0.,1.);                       // thinner toward the sun means this side catches the light
-        vec3 cc=mix(vec3(.50,.55,.66),vec3(1.,.94,.84),lit);                // blue-grey shadow side, warm white lit side
-        cc=mix(cc,vec3(1.,.64,.36),pow(1.-h,3.)*(.25+.45*mu));                       // clouds near the horizon take the sun's colour
-        cc+=vec3(1.,.60,.28)*pow(mu,6.)*.5*(1.-cov*.6);                    // silver lining around the sun
-        float wisp=smoothstep(.55,.92,fbm(uv*vec2(.55,2.4)+11.))*.22;
-        float fade=smoothstep(.0,.06,n.y);
-        c=mix(c,vec3(1.,.95,.90),wisp*fade*(1.-cov));
-        c=mix(c,cc,cov*fade*.94);
-        vis=1.-cov*fade*.9;                                                 // clouds dim the disc behind them
-      }
-      c+=(vec3(1.,.78,.48)*(smoothstep(.9989,.9996,mu)*30.+pow(mu,420.)*2.2)+vec3(1.,.55,.22)*pow(mu,110.)*.75)*vis;                 // the sun itself
-      c=mix(mix(low,vec3(.70,.72,.80),.65),c,smoothstep(-.05,.0,n.y));
+      void main(){vec3 n=normalize(d);float ay=abs(n.y),up=step(0.,n.y),mu=max(dot(n,sun),0.),vis=1.;
+      // open sky in every direction: deep blue straight up and straight down, bright clear blue toward the horizon
+      vec3 c=mix(vec3(.30,.58,.98),vec3(.03,.19,.66),pow(ay,.6));
+      c=mix(c,vec3(1.,.72,.44),pow(1.-ay,9.)*.55*mu*mu);                      // a little warmth in the haze, only near the sun
+      c+=vec3(1.,.62,.28)*(pow(mu,14.)*.10+pow(mu,70.)*.40);
+      // a cloud deck above and another below, so the arena hangs between them
+      vec2 uv=n.xz/(ay+.085)*.85+time*vec2(.006,.0025)+(1.-up)*vec2(31.,17.);
+      float den=fbm(uv*1.25)+fbm(uv*3.3+5.)*.28;
+      float cov=smoothstep(.58,.84,den)*(1.-pow(mu,10.)*.94*up);               // the clouds part around the sun
+      vec2 sd=normalize(sun.xz+vec2(1e-4))*.16;
+      float toward=fbm((uv+sd)*1.25)+fbm((uv+sd)*3.3+5.)*.28;
+      float lit=clamp((den-toward)*3.2+.6,0.,1.);
+      lit=mix(max(lit,.72),lit,up);                                           // from above we see the sunlit tops of the lower deck
+      vec3 cc=mix(vec3(.58,.66,.82),vec3(1.,.97,.92),lit);                     // soft blue shadow side, bright white lit side
+      cc+=vec3(1.,.62,.30)*pow(mu,6.)*.45*(1.-cov*.6);
+      float wisp=smoothstep(.6,.95,fbm(uv*vec2(.55,2.4)+11.))*.14;
+      float fade=smoothstep(.0,.07,ay);
+      c=mix(c,vec3(1.,.98,.96),wisp*fade*(1.-cov));
+      c=mix(c,cc,cov*fade*.95);
+      vis=1.-cov*fade*.9;
+      c+=(vec3(1.,.80,.50)*(smoothstep(.9989,.9996,mu)*30.+pow(mu,420.)*2.2)+vec3(1.,.58,.24)*pow(mu,110.)*.7)*vis*up;
       gl_FragColor=vec4(c*dim,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -159,8 +156,8 @@ function initScene() {
   renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
-  renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
-  scene = new T.Scene(); scene.fog = new T.Fog(new T.Color().setRGB(.70, .72, .80), 80, 380);
+  renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = .98;
+  scene = new T.Scene(); scene.fog = new T.Fog(new T.Color().setRGB(.32, .58, .96), 140, 800);
   camera = new T.PerspectiveCamera(46, 1, .3, 1500);
   initTextures(); initMaterials();
   scene.add(new T.Mesh(new T.SphereGeometry(900, 32, 16), skyMaterial()));

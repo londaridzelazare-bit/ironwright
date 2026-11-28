@@ -1,6 +1,6 @@
 // Match flow, menu, piloting input and the frame loop.
 const INF = 1e9, fmtBudget = b => b >= 1e8 ? '∞' : (+b).toLocaleString('en-US');
-const Game = { state: 'menu', mode: 'local', arena: 'ground', arenaNow: 'ground', sandbox: true, n: 2, buildTime: 180, budget: 1e9, pilot: !matchMedia('(pointer: coarse)').matches, players: [], turn: -1,
+const Game = { state: 'menu', mode: 'local', arena: 'ground', arenaNow: 'ground', sandbox: true, n: 2, buildTime: 0, budget: 1e9, pilot: !matchMedia('(pointer: coarse)').matches, players: [], turn: -1,
   slots: [{ name: 'Player One', human: true }, { name: 'Player Two', human: false }, { name: 'Player Three', human: false }] };
 const Show = { group: new T.Group(), spin: [] };
 
@@ -40,14 +40,13 @@ function renderSlots() {
 }
 function initMenu() {
   seg($('#segPlayers'), [['2', 'Two'], ['3', 'Three']], () => Game.n, v => { Game.n = +v; renderSlots(); });
-  seg($('#segTime'), [1, 2, 3, 4, 5].map(m => [m * 60, m + ' min']), () => Game.buildTime, v => { Game.buildTime = +v; });
+  seg($('#segTime'), [[0, 'Off']].concat([1, 2, 3, 4, 5].map(m => [m * 60, m + ' min'])), () => Game.buildTime, v => { Game.buildTime = +v; });
   seg($('#segBudget'), [[500, '500'], [1000, '1,000'], [1800, '1,800'], [3000, '3,000'], [INF, '∞']], () => Game.budget, v => { Game.budget = +v; });
   seg($('#segPilot'), [['1', 'You drive'], ['0', 'Autopilot']], () => Game.pilot ? 1 : 0, v => { Game.pilot = v === '1'; });
   seg($('#segArena'), ARENAS, () => Game.arena, v => { Game.arena = v; });
   renderSlots();
-  $('#btnStart').onclick = () => { Sfx.init(); Sfx.play('go'); netClose(); let first = true; Game.players = Game.slots.slice(0, Game.n).map((s, i) => { const p = { name: s.name.trim() || 'Player ' + (i + 1), human: s.human, design: null, saved: s.human && first }; if (s.human) first = false; return p; }); Game.turn = -1; nextTurn(); };
-  $('#btnGarage').onclick = () => { Sfx.init(); netClose(); Show.group.visible = false; setState('build'); builderOpen({ name: 'Garage', human: true, design: null, saved: true, free: true }, 0); };
-  $('#btnBegin').onclick = () => { Sfx.play('go'); setState('build'); builderOpen(Game.players[Game.turn], Game.turn); };
+  $('#btnStart').onclick = () => { Sfx.init(); Sfx.play('go'); netClose(); Game.players = Game.slots.slice(0, Game.n).map((s, i) => ({ name: s.name.trim() || 'Player ' + (i + 1), human: s.human, design: null })); Game.turn = -1; nextTurn(); };
+  $('#btnGarage').onclick = () => { Sfx.init(); Sfx.play('tick'); netClose(); openGarage(); };
   $('#btnReady').onclick = () => builderDone();
   $('#btnRematch').onclick = () => { if (Game.mode === 'online') hostFight(true); else startBattle(); };
   $('#btnRebuild').onclick = () => { if (Game.mode === 'online') hostStartBuild(); else { battleClear(); Game.turn = -1; nextTurn(); } };
@@ -55,6 +54,7 @@ function initMenu() {
   $('#btnMenu').onclick = leave; $('#btnQuit').onclick = leave;
   $('#btnSpeed').onclick = () => { Battle.speed = Battle.speed === 1 ? 2 : Battle.speed === 2 ? 4 : 1; $('#btnSpeed').textContent = 'Speed ' + Battle.speed + '×'; };
 }
+// Start game: each human contender picks a saved machine or builds a new one; AI contenders get a fresh design.
 function nextTurn() {
   Game.turn++; while (Game.turn < Game.n && !Game.players[Game.turn].human) Game.turn++;
   if (Game.turn >= Game.n) {
@@ -63,17 +63,15 @@ function nextTurn() {
     const seen = {}; for (const p of Game.players) { const k = p.design.name; seen[k] = (seen[k] || 0) + 1; if (seen[k] > 1) p.design.name = k + ' ' + 'I'.repeat(seen[k]); }
     startBattle(); return;
   }
-  const p = Game.players[Game.turn], humans = Game.players.filter(q => q.human), mins = Game.buildTime / 60;
-  Show.group.visible = false; plinth.visible = true; battleClear(); setState('pass'); $('#btnBegin').hidden = false;
-  cam.gtgt.set(0, 3, 0); cam.gdist = 24; cam.zoom = 1; cam.gph = 1.15;
-  $('#passEyebrow').textContent = `Builder ${humans.indexOf(p) + 1} of ${humans.length}`;
-  $('#passTitle').textContent = `${p.name}, the bench is yours`;
-  $('#passText').textContent = `You have ${mins} minute${mins > 1 ? 's' : ''} and ${Game.budget >= 1e8 ? 'an unlimited budget' : fmtBudget(Game.budget) + ' credits of parts'}.` + (humans.length > 1 ? ' Everyone else looks away now.' : '') + (p.design ? ' Your last machine is waiting on the bench.' : '');
+  const p = Game.players[Game.turn], humans = Game.players.filter(q => q.human), many = humans.length > 1, turn = Game.turn; battleClear();
+  openHangar({ mode: 'pick', eyebrow: many ? 'Contender ' + (humans.indexOf(p) + 1) + ' of ' + humans.length : 'Start game', title: many ? p.name + ', choose your machine' : 'Choose your machine', backLabel: 'Back to menu', onBack: toMenu,
+    onPick: d => { p.design = d; nextTurn(); },
+    onNew: () => { setState('build'); Show.group.visible = false; builderOpen({ name: p.name, human: true, design: null, then: d => { p.design = d; nextTurn(); } }, turn); } });
 }
 function builderDone() {
-  if (!Builder.on) return; const p = Builder.player, d = Builder.design, free = Builder.free; builderClose();
-  if (p.saved) { Save.data.design = JSON.parse(JSON.stringify(d)); Save.store(); }
-  if (free) toMenu(); else if (Game.mode === 'online') netDesignDone(d); else nextTurn();
+  if (!Builder.on) return; const p = Builder.player, d = Builder.design; builderClose();
+  saveRobot(d, p.editIndex);   // whatever you build is kept in the garage
+  p.then(JSON.parse(JSON.stringify(d)));
 }
 function startBattle() {
   Game.arenaNow = rollArena();
@@ -95,7 +93,6 @@ function showResults() {
     const hp = Math.round(clamp(r.parts.reduce((s, p) => s + (p.dead ? 0 : Math.max(0, p.hp)), 0) / r.hp0, 0, 1) * 100);
     return `<tr><td><i class="dot" style="background:${r.hex}"></i>${esc(r.name)}</td><td>${esc(r.owner)}</td><td>${Math.round(r.dealt)}</td><td>${r.lost} / ${r.n0}</td><td>${r.alive ? hp + '%' : 'Wreck'}</td></tr>`;
   }).join('');
-  $('#payout').innerHTML = payout();
   $('#btnRematch').hidden = $('#btnRebuild').hidden = online && !host; $('#resWait').hidden = !(online && !host);
   $('#btnMenu').textContent = online ? 'Leave the room' : 'New match';
   setState('results');
@@ -153,7 +150,7 @@ function frame(now) {
   renderer.render(scene, camera);
 }
 function boot() {
-  Save.load(); initScene(); buildArena('ground'); initBuilderUI(); initMenu(); initNetUI(); initAudioUI(); initInput(); toMenu();
+  Save.load(); seedRobots(); initScene(); buildArena('ground'); initBuilderUI(); initMenu(); initNetUI(); initAudioUI(); initInput(); toMenu();
   cam.tgt.copy(cam.gtgt); cam.dist = cam.gdist; cam.th = cam.gth; cam.ph = cam.gph;
   requestAnimationFrame(frame);
 }

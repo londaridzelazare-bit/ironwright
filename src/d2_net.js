@@ -70,8 +70,8 @@ function clientHandle(m) {
   const roster = l => (Array.isArray(l) ? l : []).slice(0, 3).map(p => ({ id: String(p && p.id), name: cleanName(p && p.name) }));
   switch (m.t) {
     case 'full': netClose(); netMsg('That room is full or already playing.'); break;
-    case 'lobby': Net.players = roster(m.players); Net.phase = 'lobby'; Game.buildTime = clamp(+m.time || 180, 30, 600); Game.budget = Math.max(100, +m.budget || 1000); Net.addAI = !!m.ai; setArena(m.arena); showLobby(); break;
-    case 'build': Net.players = roster(m.players); Net.phase = 'build'; Game.buildTime = clamp(+m.time || 180, 30, 600); Game.budget = Math.max(100, +m.budget || 1000); enterOnlineBuild(); break;
+    case 'lobby': Net.players = roster(m.players); Net.phase = 'lobby'; Game.buildTime = +m.time ? clamp(+m.time, 30, 600) : 0; Game.budget = Math.max(100, +m.budget || 1000); Net.addAI = !!m.ai; setArena(m.arena); showLobby(); break;
+    case 'build': Net.players = roster(m.players); Net.phase = 'build'; Game.buildTime = +m.time ? clamp(+m.time, 30, 600) : 0; Game.budget = Math.max(100, +m.budget || 1000); enterOnlineBuild(); break;
     case 'ready': if (Game.state === 'pass') $('#passText').textContent = waitText(+m.n || 0, +m.of || 0); break;
     case 'fight': if (Array.isArray(m.entries)) { Net.phase = 'fight'; Game.arenaNow = typeof m.arena === 'string' && has(THEMES, m.arena) ? m.arena : 'ground'; onlineFight(m.entries.slice(0, 3).map(e => ({ design: sanitizeDesign(e && e.design, 1e9), owner: cleanName(e && e.owner), pid: String(e && e.pid), human: !!(e && e.human) })), !!m.pilot); } break;
     case 'cp': applyCheckpoint(m); break;
@@ -85,21 +85,21 @@ function showLobby() {
   const ul = $('#lobbyPlayers'); ul.textContent = '';
   Net.players.forEach((p, i) => { const li = document.createElement('div'); li.className = 'slot'; const dot = document.createElement('i'); dot.className = 'dot'; dot.style.background = '#' + new T.Color(PAINTS[i][1]).getHexString(); const b = document.createElement('span'); b.textContent = p.name + (p.id === Net.myId ? ' (you)' : '') + (i === 0 ? ' · host' : ''); li.append(dot, b); ul.append(li); });
   const mins = Game.buildTime / 60, n = Net.players.length + (Net.addAI && Net.players.length < 3 ? 1 : 0);
-  $('#lobbyRules').textContent = `${mins} minute${mins > 1 ? 's' : ''} to build · ${fmtBudget(Game.budget)} credits of parts \u00b7 ${ARENAS.find(a => a[0] === Game.arena)[1]}` + (Net.addAI ? ' · one AI contender joins' : '');
+  $('#lobbyRules').textContent = `${mins ? mins + ' minute' + (mins > 1 ? 's' : '') + ' to build' : 'No build clock'} · ${fmtBudget(Game.budget)} credits of parts \u00b7 ${ARENAS.find(a => a[0] === Game.arena)[1]}` + (Net.addAI ? ' · one AI contender joins' : '');
   $('#lobbyAiRow').hidden = !host; $('#btnLobbyStart').hidden = !host; $('#btnLobbyStart').disabled = n < 2;
   for (const b of $$('#segAi button')) b.classList.toggle('on', (b.dataset.v === '1') === Net.addAI);
   netMsg(host ? (n < 2 ? 'Waiting for someone to join. Send them this page’s link and the code.' : 'Everyone here? Start when ready.') : 'Connected. Waiting for the host to start.');
 }
 function hostStartBuild() {
   if (Net.role !== 'host') return; Net.phase = 'build'; Net.designs = {}; Net.players = Net.players.filter(p => !p.gone);
-  Net.deadline = performance.now() + (Game.buildTime + 8) * 1000;
+  Net.deadline = Game.buildTime ? performance.now() + (Game.buildTime + 45) * 1000 : Infinity;
   netSendAll({ t: 'build', players: Net.players, time: Game.buildTime, budget: Game.budget }); enterOnlineBuild();
 }
 function enterOnlineBuild() {
-  const idx = Math.max(0, Net.players.findIndex(p => p.id === Net.myId)); battleClear(); if (Builder.on) builderClose();
-  const me = { name: Net.players[idx] ? Net.players[idx].name : 'Player', human: true, saved: true, design: Net.myDesign ? sanitizeDesign(Net.myDesign, Game.budget) : null };
-  if (me.design) me.design.parts = stripLocked(me.design.parts);
-  Show.group.visible = false; plinth.visible = true; setState('build'); builderOpen(me, idx);
+  const idx = Math.max(0, Net.players.findIndex(p => p.id === Net.myId)), name = Net.players[idx] ? Net.players[idx].name : 'Player'; battleClear(); if (Builder.on) builderClose();
+  openHangar({ mode: 'pick', eyebrow: 'Room ' + Net.code, title: 'Choose your machine', backLabel: 'Leave the room', onBack: () => { netClose(); toMenu(); },
+    onPick: d => netDesignDone(d),
+    onNew: () => { setState('build'); Show.group.visible = false; builderOpen({ name, human: true, design: null, then: d => netDesignDone(d) }, idx); } });
 }
 const waitText = (n, of) => n >= of ? 'Everyone is ready. Rolling out…' : `${n} of ${of} machines are ready. The fight starts when the rest lock in or the clock runs out.`;
 function netDesignDone(d) {
@@ -173,6 +173,7 @@ function netClientTick(dt) {
 function netFrame() {
   if (Net.role === 'host' && Net.phase === 'build' && performance.now() > Net.deadline) {
     if (Builder.on) { builderDone(); return; }
+    if (Game.state === 'hangar') { netDesignDone(JSON.parse(JSON.stringify(Save.data.robots[0] || aiDesign(Game.budget)))); return; }
     for (const p of Net.players) if (!Net.designs[p.id]) { const d = aiDesign(Game.budget); d.name = p.name.slice(0, 12) + '’s spare'; Net.designs[p.id] = d; }
     hostFight();
   }
@@ -187,6 +188,7 @@ function initNetUI() {
   $('#segAi').innerHTML = '<button data-v="0">Off</button><button data-v="1">On</button>';
   for (const b of $$('#segAi button')) b.onclick = () => { Net.addAI = b.dataset.v === '1'; netLobbyCast(); };
   $('#btnLobbyStart').onclick = () => { Sfx.play('go'); hostStartBuild(); };
+  $('#btnBegin').hidden = true;
   $('#btnLobbyLeave').onclick = () => { netClose(); toMenu(); netMsg('You left the room.'); };
   $('#btnCopy').onclick = () => {
     const link = location.origin + location.pathname.replace(/[^/]*$/, '') + '#' + Net.code, done = () => { $('#btnCopy').textContent = 'Copied'; setTimeout(() => { $('#btnCopy').textContent = 'Copy invite link'; }, 1500); };
