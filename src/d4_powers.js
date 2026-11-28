@@ -61,7 +61,7 @@ function pistonFire(r, p, fw) {
     const braced = World.boxes.length ? worldRay(p.wpos, V().copy(p.wpos).addScaledVector(fw, 2.4)) : null, k = kick * (braced ? 1.7 : .8);
     r.push.x -= fw.x * k; r.push.z -= fw.z * k; if (braced) { hurtBox(braced.b, 380); fxSparks(braced.point, 10); }
     const h = partNear(r, tip.addScaledVector(fw, .9), 2.6);
-    if (h) { const o = h.robot; fxSparks(h.part.wpos, 12); o.push.addScaledVector(fw, 15 * Math.min(1.6, 18 / o.stats.mass)); o.stun = Math.max(o.stun, .7); if (o.wall) { o.wall = null; o.wallCd = 1.4; } hurt(o, h.part, 95, fw, r); }
+    if (h) { const o = h.robot; fxSparks(h.part.wpos, 12); o.push.addScaledVector(fw, 15 * Math.min(1.6, 18 / o.stats.mass)); o.stun = Math.max(o.stun, .7); if (o.wall) { o.wall = null; o.wallCd = 1.4; } hurt(o, h.part, p.def.w.punch || 95, fw, r); }
     fxMuzzle(tip, fw, 2.2);
   }
 }

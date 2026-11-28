@@ -39,6 +39,7 @@ const hullFrac = r => { let a = 0, b = 0; for (const p of r.parts) if (!p.dead) 
 
 // Timed states every machine can be in: overdriven, chilled, mending.
 function statusTick(r, dt) {
+  itemTick(r, dt);
   if (r.over > 0) { r.over -= dt; hurt(r, r.core, 14 * dt, null, null); if (Math.random() < dt * 30) PA.emit(r.center.x + rnd(-1, 1), r.center.y + rnd(-.5, 1), r.center.z + rnd(-1, 1), -r.vel.x * .3, 2, -r.vel.z * .3, .4, .5, .1, 1, .55, .15, .8); }
   if (r.chill > 0) { r.chill = Math.max(0, r.chill - .3 * dt); if (Math.random() < dt * 22 * r.chill) PA.emit(r.center.x + rnd(-1.5, 1.5), r.center.y + rnd(-.5, 1.5), r.center.z + rnd(-1.5, 1.5), 0, -.6, 0, .7, .35, .1, .7, .9, 1, .7); }
   if (r.regen > 0) {
@@ -106,7 +107,7 @@ function addPool(pt, owner, w) {
   Battle.pools.push({ x: pt.x, y, z: pt.z, r: w.pool, life: w.life, owner, w, m }); if (y < .5) addScorch(V(pt.x, 0, pt.z), w.pool * 1.1);
 }
 function poolTick(dt) {
-  const L = Battle.pools;
+  const L = Battle.pools; Battle.dk = 'flame';
   for (let i = L.length - 1; i >= 0; i--) {
     const f = L[i]; f.life -= dt; const k = Math.min(1, f.life);
     for (let j = 0; j < 3; j++) { const a = rnd(2 * PI), d = f.r * Math.sqrt(Math.random()); PA.emit(f.x + Math.cos(a) * d, f.y + .2, f.z + Math.sin(a) * d, rnd(-.4, .4), rnd(2, 5) * k, rnd(-.4, .4), .4 + rnd(.4), .9, 1.8, 1, .45 + rnd(.3), .1, .75 * k, 1, .5); }

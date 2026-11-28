@@ -61,6 +61,9 @@ function initMaterials() {
   MAT.steel = new T.MeshStandardMaterial({ color: 0xb9bdc4, metalness: 1, roughness: .46, roughnessMap: TEX.rough });
   MAT.dark = new T.MeshStandardMaterial({ color: 0x2b2e34, metalness: .85, roughness: .62, roughnessMap: TEX.rough });
   MAT.rubber = new T.MeshStandardMaterial({ color: 0x131416, metalness: 0, roughness: .93 });
+  MAT.chrome = new T.MeshStandardMaterial({ color: 0xf2f4f7, metalness: 1, roughness: .06 });
+  MAT.ceramic = new T.MeshStandardMaterial({ color: 0xe9e4d8, metalness: 0, roughness: .38 });
+  MAT.glass = new T.MeshStandardMaterial({ color: 0xbfe2ff, metalness: .2, roughness: .05, transparent: true, opacity: .34 });
   MAT.blur = new T.MeshBasicMaterial({ color: 0x1a1c20, transparent: true, opacity: .16, side: T.DoubleSide, depthWrite: false });
   MAT.flame = new T.MeshBasicMaterial({ color: new T.Color().setRGB(2.6, 1.2, .35), transparent: true, opacity: .7, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide });
   MAT.tracer = new T.MeshBasicMaterial({ color: new T.Color().setRGB(3.2, 2.1, .7) });
@@ -81,7 +84,7 @@ function mats(L) {
     paint: new T.MeshPhysicalMaterial({ color: L.paint, metalness: .28, roughness: .55, roughnessMap: TEX.rough, clearcoat: 1, clearcoatRoughness: .2 }),
     trim: new T.MeshStandardMaterial({ color: tr[0], metalness: 1, roughness: tr[1] + .16, roughnessMap: TEX.rough }),
     glow: new T.MeshStandardMaterial({ color: 0x0a0a0a, emissive: gl, emissiveIntensity: 2.4, roughness: .3 }),
-    steel: MAT.steel, dark: MAT.dark, rubber: MAT.rubber,
+    steel: MAT.steel, dark: MAT.dark, rubber: MAT.rubber, chrome: MAT.chrome, ceramic: MAT.ceramic, glass: MAT.glass,
   };
 }
 

@@ -3,7 +3,11 @@
 const SITE = 'https://londaridzelazare-bit.github.io/ironwright/';
 // Append only. Links store a part as its position in this list, so reordering would scramble every link already sent.
 const TYPE_IDS = ['core', 'frame', 'armor', 'strut', 'wheel', 'tread', 'hover', 'rotor', 'jet', 'wing', 'leg', 'tentacle', 'gun', 'cannon', 'mortar', 'missile', 'laser', 'flamer', 'saw', 'spike',
-  'arc', 'well', 'shield', 'piston', 'cutter', 'mag', 'flip', 'emp', 'mine', 'tesla', 'rail', 'cryo', 'napalm', 'orb', 'blink', 'repulse', 'overdrive', 'repair'];
+  'arc', 'well', 'shield', 'piston', 'cutter', 'mag', 'flip', 'emp', 'mine', 'tesla', 'rail', 'cryo', 'napalm', 'orb', 'blink', 'repulse', 'overdrive', 'repair',
+  'plate_l', 'plate_h', 'wedge', 'mirror', 'ablat', 'insul', 'spikep', 'truss', 'ballast', 'gascell', 'fuel', 'reactor', 'gyro', 'capac', 'sensor', 'damper', 'living', 'honey', 'glass', 'brace',
+  'wheel_s', 'wheel_b', 'wheel_r', 'wheel_a', 'tread_l', 'tread_h', 'ball', 'leg_h', 'leg_f', 'hover_b', 'hover_s', 'rotor_b', 'rotor_s', 'jet_b', 'jet_s', 'wing_b', 'fin', 'spring', 'dash', 'anchor',
+  'minigun', 'sniper', 'shotgun', 'flak', 'howitzer', 'cluster', 'swarm', 'torpedo', 'pulse', 'lance_h', 'inferno', 'ripsaw', 'drill', 'maul', 'joust', 'storm', 'tesla_b', 'cryomortar', 'harpoon', 'disc',
+  'shield_b', 'shield_s', 'phase', 'cloak', 'jammer', 'dronebay', 'ammo', 'lens', 'amp', 'payload', 'targeting', 'pd', 'smoke', 'tractor', 'stasis', 'recall', 'sentry', 'wall', 'pin', 'berserk'];
 // Format 1: "1" + paint + trim + doctrine (one base-36 digit each), then five digits per part (two for the type, three for cell and facing), then ~name~sender.
 function encodeDesign(d, from) {
   const b = n => n.toString(36), ix = (a, f) => Math.max(0, a.findIndex(f));

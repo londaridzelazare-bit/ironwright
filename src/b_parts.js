@@ -200,10 +200,10 @@ function makePartNode(t, livery, ghost) {
   fill(P.body, node);
   for (const kind of ['spin', 'aim']) if (P[kind]) { const g = new T.Group(), piv = P.meta[kind + 'Pivot']; if (piv) g.position.copy(piv); fill(P[kind], g); node.add(g); node.userData[kind] = g; }
   if (!ghost) {
-    if (t === 'rotor') { const d = new T.Mesh(GEO.blur, MAT.blur); d.position.z = .5; d.visible = false; node.add(d); node.userData.blur = d; }
-    if (t === 'jet') { const f = new T.Mesh(GEO.flame, MAT.flame); f.position.z = .5; f.visible = false; node.add(f); node.userData.flame = f; }
+    if (PARTS[t].pull) { const d = new T.Mesh(GEO.blur, MAT.blur); d.position.z = .5; d.scale.setScalar(PARTS[t].blur || 1); d.visible = false; node.add(d); node.userData.blur = d; }
+    if (PARTS[t].thrust && !PARTS[t].pull) { const f = new T.Mesh(GEO.flame, MAT.flame); f.position.z = .5; f.userData.k = PARTS[t].flame || 1; f.visible = false; node.add(f); node.userData.flame = f; }
   }
-  if (t === 'leg') { addLimb(node, ghost ? [ghost] : [m.dark, m.steel], [.13, .085]); poseLeg(node, _lf.set(0, -1.2, 1.7).clone()); }
+  if (PARTS[t].leg) { addLimb(node, ghost ? [ghost] : [m.dark, m.steel], PARTS[t].limb || [.13, .085]); poseLeg(node, _lf.set(0, -1.2, 1.7).clone()); }
   if (t === 'tentacle') { addLimb(node, ghost ? [ghost] : [m.dark, m.trim], [.2, .18, .16, .14, .12, .1, .085, .07]); poseTentacle(node, null, 0, 0); }
   return node;
 }
@@ -227,7 +227,7 @@ function computeStats(parts, doctrine) {
   let mass = 0, hp = 0, cost = 0, low = 1e9, n = 0, core = null;
   for (const p of parts) {
     if (p.dead) continue; const d = PARTS[p.t]; n++; mass += d.mass; hp += p.hp === undefined ? d.hp : Math.max(0, p.hp); cost += d.cost; if (p.t === 'core') core = p;
-    const ext = (d.ground && DIRS[p.d].y === 0) ? d.ground : .5; if (p.y - ext < low) low = p.y - ext;
+    const ext = (d.ground && (DIRS[p.d].y === 0 || d.omni)) ? d.ground : .5; if (p.y - ext < low) low = p.y - ext;
   }
   if (!n) return null;
   let legs = 0, carry = 0, tent = 0, drive = 0, vsum = 0, fwd = 0, lift = 0, hov = 0, wing = 0, dps = 0, maxR = 0, minR = 1e9, melee = 0, ranged = 0, wx = 0, wz = 0, shield = 0, radius = 0, lifters = 0;
@@ -235,7 +235,7 @@ function computeStats(parts, doctrine) {
   for (const p of parts) {
     if (p.dead) continue; const d = PARTS[p.t], v = DIRS[p.d];
     radius = Math.max(radius, Math.hypot(p.x - cx, p.y - cy, p.z - cz));
-    if (d.drive && v.y === 0 && p.y - d.ground <= low + (d.reach || .2)) { const k = v.x ? 1 : .5; drive += d.drive * k; vsum += d.vcap * d.drive * k; if (d.leg) { legs++; carry += d.leg; } }
+    if (d.drive && (v.y === 0 || d.omni) && p.y - d.ground <= low + (d.reach || .2)) { const k = v.x || d.omni ? 1 : .5; drive += d.drive * k; vsum += d.vcap * d.drive * k; if (d.leg) { legs++; carry += d.leg; } }
     if (d.thrust) { const s = d.pull ? 1 : -1; fwd += Math.max(0, v.z * s) * d.thrust; lift += Math.max(0, v.y * s) * d.thrust; lifters++; }
     if (d.wing && v.y === 0) wing += d.wing; if (d.hover) hov += d.hover; if (d.tentacle) tent++; if (d.shield) shield += d.shield;
     if (d.w) {
@@ -244,6 +244,7 @@ function computeStats(parts, doctrine) {
       else if (q > 0) { ranged += q; maxR = Math.max(maxR, w.range); minR = Math.min(minR, w.range); if (w.cone < 170) { wx += v.x * q; wz += v.z * q; } }
     }
   }
+  const X = statMods(parts); fwd *= X.thrustK; lift = lift * X.thrustK + X.float;   // fuel tanks, gas cells
   if (lift > 0) lift += Math.min(wing, lift * .6);
   const mode = lift > mass * 1.05 ? 'fly' : hov + lift >= mass ? 'hover' : drive > 0 ? 'ground' : 'static';
   let speed, turn, accel;
@@ -251,8 +252,9 @@ function computeStats(parts, doctrine) {
   else if (mode === 'hover') { speed = clamp(3 + 4 * ((hov + lift) / mass - 1) + 5 * fwd / mass, 3, 13); turn = 2.2; accel = 2; }
   else if (mode === 'ground') { speed = Math.min(vsum / drive, 4.5 * drive / mass) + 4 * fwd / mass; turn = clamp(2.2 * drive / mass, .5, 2.8); accel = clamp(2.5 * drive / mass + 1, 1.5, 7); }
   else { speed = fwd / mass > .5 ? 3.5 * fwd / mass : 0; turn = .35; accel = 1.5; }
+  turn *= X.turnK;
   const wYaw = Math.hypot(wx, wz) > ranged * .25 ? Math.atan2(wx, wz) : 0, doc = doctrine || 'auto';
   let pref;
   if (!ranged || doc === 'brawler') pref = 0; else if (doc === 'marksman') pref = maxR * .85; else if (doc === 'skirmisher') pref = minR * .6; else pref = melee > ranged ? 0 : minR * .65;
-  return { mass, hp, cost, low, n, drive, fwd, lift, hov, lifters, mode, speed, turn, accel, dps, maxRange: maxR, melee, ranged, wYaw, pref, shield, legs, tent, climb: legs >= 4 && carry >= mass, radius: radius + .75 };
+  return { mass, hp, cost, low, n, drive, fwd, lift, hov, lifters, mode, speed, turn, accel, dps, maxRange: maxR, melee, ranged, wYaw, pref, x: X, shield, legs, tent, climb: legs >= 4 && carry >= mass, radius: radius + .75 };
 }

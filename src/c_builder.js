@@ -34,6 +34,7 @@ function augment(parts, budget) {
   const mode0 = st.mode, fly = mode0 === 'fly', light = fly || mode0 === 'hover', occ = new Set(parts.map(p => cellKey(p.x, p.y, p.z)));
   const opts = light ? [['frame', 2], ['gun', 3], ['missile', 1.6], ['laser', 1.4], ['rotor', fly ? 2.5 : 0], ['wing', fly ? 1.5 : 0], ['hover', fly ? 0 : 2.5], ['flamer', .5], ['shield', .5], ['cutter', .4], ['mag', .4], ['flip', .3], ['tesla', .5], ['cryo', .4], ['orb', .5], ['repair', .3]]
     : [['armor', 3.5], ['frame', 1.5], ['gun', 3], ['missile', 1.4], ['cannon', 1.2], ['laser', 1.2], ['mortar', .8], ['shield', .7], ['spike', .7], ['saw', .5], ['flamer', .5], ['piston', .6], ['cutter', .6], ['mag', .5], ['flip', .4], ['arc', .6], ['well', .4], ['emp', .4], ['mine', .5], ['tesla', .6], ['rail', .6], ['cryo', .5], ['napalm', .5], ['orb', .5], ['repulse', .4], ['overdrive', .4], ['repair', .4]];
+  opts.push(...(light ? AI_EXTRA.light : AI_EXTRA.heavy));
   const total = opts.reduce((s, o) => s + o[1], 0);
   while (tries++ < 200 && budget - cost >= 10 && parts.length < MAXPARTS - 2) {
     let r = Math.random() * total, t = null; for (const o of opts) { r -= o[1]; if (r <= 0) { t = o[0]; break; } } if (!t) continue;

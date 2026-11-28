@@ -187,11 +187,11 @@ function legStep(r, p, dt) {
 }
 function limbAnim(r, dt) {
   if (!r.stats.legs && !r.stats.tent) return; r.up.set(0, 1, 0).applyQuaternion(r.tilt.getWorldQuaternion(_q)); r.stepping = 0; let legs = 0;
-  for (const p of r.parts) if (!p.dead && p.t === 'leg') { legs++; if (p.leg && p.leg.k < 1) r.stepping++; }
+  for (const p of r.parts) if (!p.dead && p.def.leg) { legs++; if (p.leg && p.leg.k < 1) r.stepping++; }
   r.maxStep = Math.max(1, Math.ceil(legs / 2));
   for (const p of r.parts) {
     if (p.dead) continue;
-    if (p.t === 'leg') legStep(r, p, dt);
+    if (p.def.leg) legStep(r, p, dt);
     else if (p.t === 'tentacle') { const s = p.tn; if (s && s.mode) { const tip = s.mode === 1 ? s.part.wpos : s.pt; poseTentacle(p.node, p.node.worldToLocal(_d.copy(tip)), Math.max(0, s.len - p.wpos.distanceTo(tip)) * .4, 0); } else poseTentacle(p.node, null, 0, Battle.time + p.x); }
   }
 }

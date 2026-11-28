@@ -35,6 +35,7 @@ function addMine(r, p) {
 }
 function boomMine(mn, quiet) { const i = Battle.mines.indexOf(mn); if (i < 0) return; Battle.mines.splice(i, 1); scene.remove(mn.m); if (!quiet) blast(V(mn.pos.x, mn.pos.y + .3, mn.pos.z), mn.w.splash, mn.w.dmg, mn.owner, null, null); }
 function mineTick(dt) {
+  Battle.dk = 'mine';
   if (MAT.mine) MAT.mine.emissiveIntensity = Math.sin(Battle.time * 9) > .6 ? 3 : .2;   // armed mines blink
   for (const mn of Battle.mines.slice()) {
     mn.arm -= dt; mn.life -= dt; if (mn.life <= 0) { boomMine(mn, true); continue; } if (mn.arm > 0) continue;
